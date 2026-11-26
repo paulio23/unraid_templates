@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Containers>
+  <Name>plex-limits</Name>
+  <Overview>Screen Time for Plex (via Tautulli) — per-user viewing limits with a configurable schedule.</Overview>
+  <Category>Tools:</Category>
+  <GitHub>https://github.com/paulio23/plex-limits</GitHub>
+  <Registry>https://registry.hub.docker.com/</Registry>
+  <Repository>ghcr.io/paulio23/plex-limits:latest</Repository>
+  <BindTime>false</BindTime>
+  <Privileged>false</Privileged>
+  <Networking>
+    <Mode>bridge</Mode>
+  </Networking>
+  <Environment>
+    <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="Container timezone" Type="Variable" Display="always" Required="false" Mask="false"/>
+  </Environment>
+  <Data>
+    <Config Name="Appdata Config" Target="/config" Default="/mnt/user/appdata/plex-limits/config" Mode="rw" Description="config.yml lives here; edits hot-reload" Type="Path" Display="always" Required="true" Mask="false"/>
+    <Config Name="Usage Database" Target="/data" Default="/mnt/user/appdata/plex-limits/data" Mode="rw" Description="SQLite usage database (db_path: /data/usage.db)" Type="Path" Display="always" Required="true" Mask="false"/>
+  </Data>
+  <PostArgs></PostArgs>
+  <WebUI></WebUI>
+  <Icon>https://github.com/paulio23/unraid_templates/blob/main/hourglass.png</Icon>
+</Containers>
