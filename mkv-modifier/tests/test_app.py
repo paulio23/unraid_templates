@@ -230,3 +230,48 @@ def test_languages(client):
     data = client.get("/api/languages").get_json()
     known = dict(data["languages"])
     assert known["en"] == "English" and known[data["aliases"]["fre"]] == "French"
+
+
+@pytest.fixture
+def login(monkeypatch):
+    monkeypatch.setattr(server, "USERNAME", "paul")
+    monkeypatch.setattr(server, "PASSWORD", "pä:ss $1")
+    monkeypatch.setattr(server, "FAILED_LOGIN_DELAY", 0)
+
+
+def test_login_protects_everything_but_the_health_check(client, login):
+    routes = [rule for rule in server.app.url_map.iter_rules() if rule.rule != "/healthz"]
+    assert len(routes) >= 7
+    for rule in routes:
+        method = "POST" if "POST" in rule.methods else "GET"
+        address = rule.rule.replace("<job_id>", "x").replace("<path:filename>", "app.js")
+        response = client.open(address, method=method, json={} if method == "POST" else None)
+        assert response.status_code == 401, address
+        assert response.headers["WWW-Authenticate"].startswith("Basic ")
+    assert client.get("/missing").status_code == 401
+    assert client.get("/healthz").status_code == 200
+
+
+@pytest.mark.parametrize("auth, status", [
+    (("paul", "pä:ss $1"), 200),
+    (("paul", "wrong"), 401),
+    (("other", "pä:ss $1"), 401),
+    (("paul", ""), 401),
+    (("", ""), 401),
+])
+def test_login_credentials(client, login, auth, status):
+    assert client.get("/api/browse", auth=auth).status_code == status
+
+
+@pytest.mark.parametrize("header", ["Basic", "Basic !!!", "Basic cGF1bA==", "Bearer x", "Basic /////w=="])
+def test_malformed_login(client, login, header):
+    assert client.get("/api/browse", headers={"Authorization": header}).status_code == 401
+
+
+@pytest.mark.parametrize("name, password, ok", [
+    ("", "", True), ("paul", "x", True), ("paul", "", False), ("", "x", False), ("pa:ul", "x", False),
+])
+def test_incomplete_login_settings_are_refused(monkeypatch, name, password, ok):
+    monkeypatch.setattr(server, "USERNAME", name)
+    monkeypatch.setattr(server, "PASSWORD", password)
+    assert (server.login_problem() is None) == ok
