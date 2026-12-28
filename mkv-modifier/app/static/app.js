@@ -53,6 +53,10 @@ async function api(address, body) {
   } catch {
     throw new Error("Cannot reach the server.");
   }
+  if (response.status === 401) {
+    location.assign("login");
+    throw new Error("You are signed out. Sign in again to continue.");
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error || `The server answered with error ${response.status}.`);
   return data;

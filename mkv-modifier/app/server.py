@@ -2,6 +2,7 @@
 import hmac
 import logging
 import os
+import secrets
 import signal
 import sys
 import threading
@@ -10,7 +11,7 @@ import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, redirect, request
 
 import mkv
 
@@ -20,9 +21,14 @@ USERNAME = os.environ.get("WEB_USERNAME", "")
 PASSWORD = os.environ.get("WEB_PASSWORD", "")
 KEEP_JOBS = 50
 FAILED_LOGIN_DELAY = 1  # seconds; slows down guessing
+COOKIE = "mkv_modifier_session"
+SESSION_SECONDS = 30 * 24 * 3600
+MAX_REQUEST_BYTES = 1_000_000
 
 log = logging.getLogger("mkv-modifier")
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
+sessions = {}  # token -> time it expires; a restart signs everyone out
 
 
 class Job:
@@ -124,41 +130,78 @@ def login_problem():
     """Why the configured username and password cannot work, or None."""
     if bool(USERNAME) != bool(PASSWORD):
         return "Set both WEB_USERNAME and WEB_PASSWORD, or neither."
-    if ":" in USERNAME:
-        return "WEB_USERNAME cannot contain a colon."
     return None
+
+
+def signed_in():
+    return not PASSWORD or sessions.get(request.cookies.get(COOKIE), 0) > time.time()
 
 
 @app.before_request
 def require_login():
-    if not (USERNAME or PASSWORD) or request.path == "/healthz":
+    # "static" is only the page's own script, style and icon, which the sign-in page needs too.
+    if request.endpoint in ("healthz", "static", "login", "login_page") or signed_in():
         return None
-    given = request.authorization
-    if given and given.type == "basic":
-        # Compare both every time, so the response time does not tell which one was wrong.
-        name_ok = hmac.compare_digest((given.username or "").encode(), USERNAME.encode())
-        password_ok = hmac.compare_digest((given.password or "").encode(), PASSWORD.encode())
-        if name_ok and password_ok:
-            return None
-        log.warning("Failed sign-in from %s", request.remote_addr)
-        time.sleep(FAILED_LOGIN_DELAY)
-    response = jsonify(error="Sign in to continue.")
-    response.status_code = 401
-    response.headers["WWW-Authenticate"] = 'Basic realm="MKV Modifier", charset="UTF-8"'
-    return response
+    if request.endpoint == "index":
+        return redirect("login")
+    return jsonify(error="Sign in to continue."), 401
 
 
 @app.after_request
 def headers(response):
     response.headers["Cache-Control"] = "no-cache"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'self'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; form-action 'self'; frame-ancestors 'self'"
     return response
 
 
+def page(name, show=None):
+    """An HTML page, with the element whose id is `show` made visible."""
+    with open(os.path.join(app.static_folder, name), encoding="utf-8") as file:
+        html = file.read()
+    return html.replace(f'id="{show}" hidden', f'id="{show}"') if show else html
+
+
+# Redirects are relative, so they also work under a sub-path of a reverse proxy.
 @app.get("/")
 def index():
-    return app.send_static_file("index.html")
+    return page("index.html", show="signout" if PASSWORD else None)
+
+
+@app.get("/login")
+def login_page():
+    return redirect("./") if signed_in() else page("login.html")
+
+
+@app.post("/login")
+def login():
+    if not PASSWORD:
+        return redirect("./", 303)
+    # Compare both every time, so the response time does not tell which one was wrong.
+    name_ok = hmac.compare_digest(request.form.get("username", "").encode(), USERNAME.encode())
+    password_ok = hmac.compare_digest(request.form.get("password", "").encode(), PASSWORD.encode())
+    if not (name_ok and password_ok):
+        log.warning("Failed sign-in from %s", request.remote_addr)
+        time.sleep(FAILED_LOGIN_DELAY)
+        return page("login.html", show="failed"), 401
+    now = time.time()
+    for token in [token for token, expires in list(sessions.items()) if expires <= now]:
+        sessions.pop(token, None)
+    token = secrets.token_urlsafe(32)
+    sessions[token] = now + SESSION_SECONDS
+    # The proxy speaks plain HTTP to us; the browser's Origin header tells whether the page itself is HTTPS.
+    https = request.headers.get("Origin", "").startswith("https://")
+    response = redirect("./", 303)
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="Lax", secure=https)
+    return response
+
+
+@app.post("/logout")
+def logout():
+    sessions.pop(request.cookies.get(COOKIE), None)
+    response = redirect("login", 303)
+    response.delete_cookie(COOKIE)
+    return response
 
 
 @app.get("/healthz")
@@ -277,4 +320,4 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, shut_down)
     signal.signal(signal.SIGINT, shut_down)
     log.info("Serving %s on port %d", MEDIA, PORT)
-    serve(app, host="0.0.0.0", port=PORT, threads=8, ident=None)
+    serve(app, host="0.0.0.0", port=PORT, threads=8, ident=None, max_request_body_size=MAX_REQUEST_BYTES)
