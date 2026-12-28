@@ -1,9 +1,11 @@
 """HTTP API and web page for MKV Modifier."""
+import hmac
 import logging
 import os
 import signal
 import sys
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +16,10 @@ import mkv
 
 MEDIA = os.path.realpath(os.environ.get("MEDIA_DIR", "/media"))
 PORT = int(os.environ.get("PORT", "8080"))
+USERNAME = os.environ.get("WEB_USERNAME", "")
+PASSWORD = os.environ.get("WEB_PASSWORD", "")
 KEEP_JOBS = 50
+FAILED_LOGIN_DELAY = 1  # seconds; slows down guessing
 
 log = logging.getLogger("mkv-modifier")
 app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -113,6 +118,34 @@ def on_mkv_error(err):
 @app.errorhandler(OSError)
 def on_os_error(err):
     return jsonify(error=err.strerror or str(err)), 400
+
+
+def login_problem():
+    """Why the configured username and password cannot work, or None."""
+    if bool(USERNAME) != bool(PASSWORD):
+        return "Set both WEB_USERNAME and WEB_PASSWORD, or neither."
+    if ":" in USERNAME:
+        return "WEB_USERNAME cannot contain a colon."
+    return None
+
+
+@app.before_request
+def require_login():
+    if not (USERNAME or PASSWORD) or request.path == "/healthz":
+        return None
+    given = request.authorization
+    if given and given.type == "basic":
+        # Compare both every time, so the response time does not tell which one was wrong.
+        name_ok = hmac.compare_digest((given.username or "").encode(), USERNAME.encode())
+        password_ok = hmac.compare_digest((given.password or "").encode(), PASSWORD.encode())
+        if name_ok and password_ok:
+            return None
+        log.warning("Failed sign-in from %s", request.remote_addr)
+        time.sleep(FAILED_LOGIN_DELAY)
+    response = jsonify(error="Sign in to continue.")
+    response.status_code = 401
+    response.headers["WWW-Authenticate"] = 'Basic realm="MKV Modifier", charset="UTF-8"'
+    return response
 
 
 @app.after_request
@@ -237,6 +270,10 @@ if __name__ == "__main__":
     from waitress import serve
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if login_problem():
+        sys.exit(f"Not starting: {login_problem()}")
+    if not PASSWORD:
+        log.warning("No WEB_USERNAME and WEB_PASSWORD set: anyone who can reach this page can use it")
     signal.signal(signal.SIGTERM, shut_down)
     signal.signal(signal.SIGINT, shut_down)
     log.info("Serving %s on port %d", MEDIA, PORT)
