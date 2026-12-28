@@ -13,7 +13,7 @@
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-mkv-modifier.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/paulio23/unraid_templates/main/mkv-modifier.png</Icon>
-  <ExtraParams/>
+  <ExtraParams>--memory=512m</ExtraParams>
   <PostArgs/>
   <Config Name="Web Port" Target="8080" Default="8480" Mode="tcp" Description="Port of the web page (HTTP). Change it if another container already uses 8480." Type="Port" Display="always" Required="true" Mask="false"/>
   <Config Name="Media" Target="/media" Default="" Mode="rw" Description="Folder with your MKV files, for example /mnt/user/Movies. Everything in it can be browsed and edited." Type="Path" Display="always" Required="true" Mask="false"/>

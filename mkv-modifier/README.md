@@ -27,6 +27,7 @@ The image `ghcr.io/paulio23/mkv-modifier:latest` is published whenever this fold
 | Path `/media` | none | Folder with MKV files, writable |
 | `PUID` / `PGID` | `99` / `100` | User and group that own the files |
 | `TZ` | `America/New_York` | Timezone for the log |
+| Extra Parameters | `--memory=512m` | Memory limit (Advanced View). Rewriting a 9 GB test file worked with 128 MB and failed with 64 MB. |
 
 **There is no login.** Anyone who can open the page can change the files, so put it behind a proxy that asks for one. It also works under a sub-path if the proxy strips that path and the address ends in `/`.
 
