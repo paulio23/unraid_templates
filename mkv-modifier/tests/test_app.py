@@ -79,18 +79,21 @@ def test_browse(client, media):
 
 def test_edit_every_field(client):
     job = save(client, {
-        "0": {"language": "pt-BR", "name": "Legendas -x \"é\"", "default": False, "forced": True, "commentary": True},
+        "0": {"language": "pt-BR", "name": "Legendas -x \"é\"", "default": False, "forced": True, "commentary": True,
+              "original": True, "hearing_impaired": True},
         "1": {"language": "ja", "name": "", "original": True, "commentary": True},
     })
     assert job["state"] == "done", job
     sub, audio, *others = info(client)["tracks"]
     assert (sub["language"], sub["name"], sub["default"], sub["forced"], sub["commentary"]) == \
         ("pt-BR", 'Legendas -x "é"', False, True, True)
+    assert (sub["original"], sub["hearing_impaired"]) == (True, True)
     assert (audio["language"], audio["name"], audio["original"], audio["commentary"]) == ("ja", "", True, True)
     assert [t["name"] for t in others] == ["Dub", "Talk", "Last"]
 
-    assert save(client, {"0": {"forced": False, "commentary": False}, "1": {"original": False}})["state"] == "done"
+    assert save(client, {"0": {"forced": False, "commentary": False, "original": False, "hearing_impaired": False}, "1": {"original": False}})["state"] == "done"
     sub, audio, *_ = info(client)["tracks"]
+    assert (sub["original"], sub["hearing_impaired"]) == (False, False)
     assert (sub["forced"], sub["commentary"], audio["original"]) == (False, False, False)
 
 
@@ -184,7 +187,7 @@ def test_changed_file_is_refused(client, media):
 
 
 @pytest.mark.parametrize("edits, remove", [
-    ({"0": {"original": True}}, []),       # not a subtitle setting here
+    ({"0": {"enabled": True}}, []),        # not a subtitle setting here
     ({"1": {"forced": True}}, []),         # not an audio setting here
     ({"0": {"forced": 1}}, []),
     ({"9": {"name": "x"}}, []),

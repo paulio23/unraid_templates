@@ -8,7 +8,7 @@
   <Shell>bash</Shell>
   <Support>https://github.com/paulio23/unraid_templates/issues</Support>
   <Project>https://github.com/paulio23/unraid_templates/tree/main/mkv-modifier</Project>
-  <Overview>Edit the track headers of MKV files in the browser. Subtitles: language, name, default, forced, commentary. Audio: language, name, original, commentary, and removing audio tracks. HTTP only and without a login, so put it behind your own secure proxy.</Overview>
+  <Overview>Edit the track headers of MKV files in the browser. Subtitles: language, name, default, forced, original, hearing impaired, commentary. Audio: language, name, original, commentary, and removing audio tracks. HTTP only and without a login, so put it behind your own secure proxy.</Overview>
   <Category>Tools: MediaApp:Video</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-mkv-modifier.xml</TemplateURL>

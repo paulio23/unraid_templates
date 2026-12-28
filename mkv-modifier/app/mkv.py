@@ -18,6 +18,8 @@ FIELDS = {
         "name": ("name", "track_name"),
         "default": ("flag-default", "default_track"),
         "forced": ("flag-forced", "forced_track"),
+        "original": ("flag-original", "flag_original"),
+        "hearing_impaired": ("flag-hearing-impaired", "flag_hearing_impaired"),
         "commentary": ("flag-commentary", "flag_commentary"),
     },
 }

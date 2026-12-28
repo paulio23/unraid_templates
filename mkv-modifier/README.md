@@ -2,7 +2,7 @@
 
 A small web page for editing the track headers of MKV files, made for Unraid.
 
-- **Subtitles:** language, name, default, forced, commentary
+- **Subtitles:** language, name, default, forced, original, hearing impaired, commentary
 - **Audio:** language, name, original, commentary, and removing tracks
 
 It uses [MKVToolNix](https://mkvtoolnix.download/). Video, audio and subtitles are never re-encoded.

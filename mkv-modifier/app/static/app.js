@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 
 const COLUMNS = {
   audio: [["original", "Original"], ["commentary", "Commentary"]],
-  subtitles: [["default", "Default"], ["forced", "Forced"], ["commentary", "Commentary"]],
+  subtitles: [["default", "Default"], ["forced", "Forced"], ["original", "Original"], ["hearing_impaired", "Hearing impaired"], ["commentary", "Commentary"]],
 };
 const ICONS = {
   folder: "M2 5h5l2 2h7v8H2z",
