@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MKV Modifier</title>
+<link rel="icon" href="static/icon.png">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<aside id="browser">
+  <h1><img src="static/icon.png" alt="" width="28" height="28">MKV Modifier</h1>
+  <nav id="crumbs" aria-label="Folder"></nav>
+  <input id="filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder">
+  <ul id="entries"></ul>
+</aside>
+
+<main>
+  <section id="jobs" aria-live="polite"></section>
+  <div id="message" role="alert" hidden></div>
+  <div id="editor"><p class="empty">Choose an MKV file to see its audio and subtitle tracks.</p></div>
+</main>
+
+<datalist id="languages"></datalist>
+
+<dialog id="confirm">
+  <h2></h2>
+  <ul></ul>
+  <p></p>
+  <form method="dialog">
+    <button value="no">Cancel</button>
+    <button value="yes" class="danger"></button>
+  </form>
+</dialog>
+<script src="static/app.js"></script>
+</body>
+</html>

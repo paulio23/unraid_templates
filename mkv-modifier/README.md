@@ -1,0 +1,41 @@
+# MKV Modifier
+
+A small web page for editing the track headers of MKV files, made for Unraid.
+
+- **Subtitles:** language, name, default, forced, commentary
+- **Audio:** language, name, original, commentary, and removing tracks
+
+It uses [MKVToolNix](https://mkvtoolnix.download/). Video, audio and subtitles are never re-encoded.
+
+## Install on Unraid
+
+The image `ghcr.io/paulio23/mkv-modifier:latest` is published whenever this folder changes on `main`.
+
+1. In the Unraid terminal, download the template:
+
+   ```
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-mkv-modifier.xml https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-mkv-modifier.xml
+   ```
+
+2. Go to **Docker > Add Container** and choose **mkv-modifier** from the template list.
+3. Set **Media** to the folder with your MKV files and select **Apply**.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Port `8080` | `8080` | Web page, HTTP only |
+| Path `/media` | none | Folder with MKV files, writable |
+| `PUID` / `PGID` | `99` / `100` | User and group that own the files |
+| `TZ` | `America/New_York` | Timezone for the log |
+
+**There is no login.** Anyone who can open the page can change the files, so put it behind a proxy that asks for one. It also works under a sub-path if the proxy strips that path and the address ends in `/`.
+
+## How files are changed
+
+- **Header changes** are written directly into the file and take a moment.
+- **Removing audio tracks** rewrites the file. The new file is built next to the original and checked, and only then replaces it. This needs free space for a second copy. If anything fails, or you cancel, the original stays as it was.
+- If the server loses power during a rewrite, a file named `mkv-modifier-….tmp` can be left in that folder. It is safe to delete.
+- **Hard links** (for example with a torrent client): a header change also changes the other copy, because both are the same file. The page warns about this.
+
+## Development
+
+`docker build --target test .` runs the tests. `docker build -t mkv-modifier .` builds the image.
