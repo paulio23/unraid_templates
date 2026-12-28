@@ -27,7 +27,7 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-input[type=text], input[type=search] {
+input[type=text], input[type=password], input[type=search] {
   width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
 }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
@@ -37,6 +37,13 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   background: var(--panel); border-right: 1px solid var(--line);
 }
 h1 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
+#browser { position: relative; }
+#signout { position: absolute; top: 14px; right: 16px; }
+#signout button { padding: 4px 10px; font-size: 13px; }
+body.login { grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; }
+.login form { display: grid; gap: 14px; width: 100%; max-width: 340px; padding: 26px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.login label { display: grid; gap: 4px; font-size: 14px; }
+.login p { margin: 0; color: var(--danger); }
 #crumbs { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 14px; color: var(--muted); }
 #crumbs button { padding: 0; border: 0; background: none; color: var(--accent); overflow-wrap: anywhere; text-align: left; }
 #crumbs button:hover { text-decoration: underline; }
@@ -95,10 +102,10 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog form { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 
 @media (max-width: 1280px) {
-  body { grid-template-columns: 280px minmax(0, 1fr); }
+  body:not(.login) { grid-template-columns: 280px minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
-  body { display: block; height: auto; }
+  body:not(.login) { display: block; height: auto; }
   #browser { border-right: 0; border-bottom: 1px solid var(--line); }
   #entries { max-height: 38vh; }
   main { overflow: visible; padding: 18px 16px 0; }

@@ -237,39 +237,71 @@ def login(monkeypatch):
     monkeypatch.setattr(server, "USERNAME", "paul")
     monkeypatch.setattr(server, "PASSWORD", "pä:ss $1")
     monkeypatch.setattr(server, "FAILED_LOGIN_DELAY", 0)
+    server.sessions.clear()
 
 
-def test_login_protects_everything_but_the_health_check(client, login):
-    routes = [rule for rule in server.app.url_map.iter_rules() if rule.rule != "/healthz"]
+def sign_in(client, username="paul", password="pä:ss $1", **kwargs):
+    return client.post("/login", data={"username": username, "password": password}, **kwargs)
+
+
+def test_login_protects_everything_but_the_sign_in_page(client, login):
+    public = {"/healthz", "/login", "/static/<path:filename>"}
+    routes = [rule for rule in server.app.url_map.iter_rules() if rule.rule not in public]
     assert len(routes) >= 7
     for rule in routes:
         method = "POST" if "POST" in rule.methods else "GET"
-        address = rule.rule.replace("<job_id>", "x").replace("<path:filename>", "app.js")
-        response = client.open(address, method=method, json={} if method == "POST" else None)
-        assert response.status_code == 401, address
-        assert response.headers["WWW-Authenticate"].startswith("Basic ")
+        response = client.open(rule.rule.replace("<job_id>", "x"), method=method, json={} if method == "POST" else None)
+        if rule.rule == "/":
+            assert (response.status_code, response.headers["Location"]) == (302, "login")
+        else:
+            assert response.status_code == 401, rule.rule
     assert client.get("/missing").status_code == 401
-    assert client.get("/healthz").status_code == 200
+    for address in ("/healthz", "/login", "/static/style.css"):
+        assert client.get(address).status_code == 200
 
 
-@pytest.mark.parametrize("auth, status", [
-    (("paul", "pä:ss $1"), 200),
-    (("paul", "wrong"), 401),
-    (("other", "pä:ss $1"), 401),
-    (("paul", ""), 401),
-    (("", ""), 401),
+def test_sign_in_and_out(client, login):
+    response = sign_in(client, headers={"Origin": "https://mkv.example"})
+    assert (response.status_code, response.headers["Location"]) == (303, "./")
+    cookie = response.headers["Set-Cookie"]
+    assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    client = server.app.test_client()
+    assert "Secure" not in sign_in(client, headers={"Origin": "http://tower:8480"}).headers["Set-Cookie"]
+    assert client.get("/api/browse").status_code == 200
+    assert b'id="signout" method' in client.get("/").data
+    assert client.get("/login").status_code == 302
+
+    stolen = client.get_cookie(server.COOKIE).value
+    assert client.post("/logout").headers["Location"] == "login"
+    assert client.get("/api/browse").status_code == 401
+    client.set_cookie(server.COOKIE, stolen)
+    assert client.get("/api/browse").status_code == 401
+
+
+def test_sign_in_expires(client, login, monkeypatch):
+    monkeypatch.setattr(server, "SESSION_SECONDS", -1)
+    sign_in(client)
+    client.set_cookie(server.COOKIE, list(server.sessions)[-1])
+    assert client.get("/api/browse").status_code == 401
+
+
+@pytest.mark.parametrize("username, password", [
+    ("paul", "wrong"), ("other", "pä:ss $1"), ("paul", ""), ("", ""),
 ])
-def test_login_credentials(client, login, auth, status):
-    assert client.get("/api/browse", auth=auth).status_code == status
+def test_wrong_credentials(client, login, username, password):
+    response = sign_in(client, username, password)
+    assert response.status_code == 401 and "Set-Cookie" not in response.headers
+    assert b'id="failed" role' in response.data
+    assert client.get("/api/browse").status_code == 401
 
 
-@pytest.mark.parametrize("header", ["Basic", "Basic !!!", "Basic cGF1bA==", "Bearer x", "Basic /////w=="])
-def test_malformed_login(client, login, header):
-    assert client.get("/api/browse", headers={"Authorization": header}).status_code == 401
+def test_no_login_configured(client):
+    assert client.get("/login").headers["Location"] == "./"
+    assert b'id="signout" hidden' in client.get("/").data
 
 
 @pytest.mark.parametrize("name, password, ok", [
-    ("", "", True), ("paul", "x", True), ("paul", "", False), ("", "x", False), ("pa:ul", "x", False),
+    ("", "", True), ("paul", "x", True), ("paul", "", False), ("", "x", False), ("pa:ul", "x", True),
 ])
 def test_incomplete_login_settings_are_refused(monkeypatch, name, password, ok):
     monkeypatch.setattr(server, "USERNAME", name)
