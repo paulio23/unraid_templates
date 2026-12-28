@@ -13,13 +13,14 @@
   <form id="signout" hidden method="post" action="logout"><button>Sign out</button></form>
   <nav id="crumbs" aria-label="Folder"></nav>
   <input id="filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder">
+  <button id="convert-all" type="button" hidden></button>
   <ul id="entries"></ul>
 </aside>
 
 <main>
   <section id="jobs" aria-live="polite"></section>
   <div id="message" role="alert" hidden></div>
-  <div id="editor"><p class="empty">Choose an MKV file to see its audio and subtitle tracks.</p></div>
+  <div id="editor"><p class="empty">Choose an MKV file to edit its audio and subtitle tracks, or another video to convert it to MKV.</p></div>
 </main>
 
 <datalist id="languages"></datalist>

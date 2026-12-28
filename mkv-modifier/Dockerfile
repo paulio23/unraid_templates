@@ -1,7 +1,7 @@
 # Ubuntu, because it packages MKVToolNix without the desktop program.
 FROM ubuntu:24.04 AS runtime
 RUN apt-get update \
- && apt-get install -y --no-install-recommends mkvtoolnix python3-flask python3-waitress tzdata \
+ && apt-get install -y --no-install-recommends mkvtoolnix mediainfo python3-flask python3-waitress tzdata \
  && rm -rf /var/lib/apt/lists/*
 ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
@@ -9,7 +9,7 @@ COPY entrypoint.sh /entrypoint.sh
 COPY app/ /app/
 
 FROM runtime AS test
-RUN apt-get update && apt-get install -y --no-install-recommends python3-pytest
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pytest ffmpeg
 COPY tests/ /tests/
 RUN pytest -q -p no:cacheprovider /tests
 

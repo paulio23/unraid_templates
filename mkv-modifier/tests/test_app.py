@@ -307,3 +307,111 @@ def test_incomplete_login_settings_are_refused(monkeypatch, name, password, ok):
     monkeypatch.setattr(server, "USERNAME", name)
     monkeypatch.setattr(server, "PASSWORD", password)
     assert (server.login_problem() is None) == ok
+
+
+def ffmpeg(target, *options, streams=("testsrc2=s=160x120:r=25:d=4", "sine=d=4")):
+    inputs = [arg for stream in streams for arg in ("-f", "lavfi", "-i", stream)]
+    maps = [arg for number in range(len(streams)) for arg in ("-map", number)]
+    run("ffmpeg", "-y", *inputs, *maps, *options, target)
+
+
+def fingerprint(path, stored_audio=False):
+    """Checksums of the decoded video and audio, or of the audio as stored in the file.
+
+    MP4 tells players to skip the padding at the start of AAC audio. MKV keeps the padding and
+    starts the video that much later instead, so there the decoded audio differs by the padding.
+    """
+    audio = ["-c:a", "copy"] if stored_audio else []
+    done = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:v", "-map", "0:a", *audio,
+                           "-f", "streamhash", "-"], check=True, capture_output=True, text=True)
+    return done.stdout
+
+
+def audio_offset(path):
+    """Seconds between the first video and the first audio packet."""
+    first = []
+    for kind in "va":
+        done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", kind, "-show_entries", "packet=pts_time",
+                               "-of", "csv=p=0", str(path)], check=True, capture_output=True, text=True)
+        first.append(min(float(line.strip(",")) for line in done.stdout.split() if "N/A" not in line))
+    return first[0] - first[1]
+
+
+def convert(client, path, **options):
+    job = client.post("/api/convert", json={"path": path, **options}).get_json()
+    while job.get("state") in ("queued", "running"):
+        time.sleep(0.05)
+        job = next(j for j in client.get("/api/jobs").get_json() if j["id"] == job["id"])
+    return job
+
+
+@pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.parametrize("name, options", [
+    ("a.mp4", ["-c:v", "libx264", "-bf", "2", "-c:a", "aac"]),
+    ("a.MOV", ["-c:v", "libx264", "-c:a", "pcm_s16be"]),
+    ("a.avi", ["-c:v", "mpeg4", "-vtag", "XVID", "-bf", "2", "-c:a", "libmp3lame"]),
+    ("a.ts", ["-c:v", "libx264", "-c:a", "ac3"]),
+    ("a.mpg", ["-c:v", "mpeg2video", "-c:a", "mp2"]),
+    ("a.webm", ["-c:v", "libvpx", "-c:a", "libvorbis"]),
+])
+def test_convert_is_lossless(client, media, name, options, delete):
+    source = media / name
+    ffmpeg(source, *options)
+    stored_audio = name == "a.mp4"
+    before, offset = fingerprint(source, stored_audio), audio_offset(source)
+    job = convert(client, name, delete_original=delete)
+    assert (job["state"], job["warnings"], job["target"]) == ("done", [], "a.mkv"), job
+    assert fingerprint(media / "a.mkv", stored_audio) == before
+    assert audio_offset(media / "a.mkv") == pytest.approx(offset, abs=0.005)
+    assert source.exists() != delete
+    assert sorted(os.listdir(media)) == sorted(["Films", "a.mkv"] + ([] if delete else [name]))
+
+
+def test_convert_keeps_original_when_a_track_is_lost(client, media):
+    """mkvmerge leaves this kind of audio out without any warning."""
+    ffmpeg(media / "a.ts", "-c:v", "libx264", "-c:a", "s302m", "-strict", "-2", "-ar", "48000", "-ac", "2")
+    job = convert(client, "a.ts", delete_original=True)
+    assert job["state"] == "done" and "lacks 1 audio track" in job["warnings"][0]
+    assert (media / "a.ts").exists() and (media / "a.mkv").exists()
+
+
+@pytest.mark.parametrize("degrees", [90, 180, 270])
+def test_convert_keeps_rotation(client, media, tmp_path, degrees):
+    ffmpeg(tmp_path / "flat.mp4", "-c:v", "libx264", "-c:a", "aac")
+    run("ffmpeg", "-y", "-display_rotation", degrees, "-i", tmp_path / "flat.mp4", "-c", "copy", media / "a.mp4")
+
+    def rotation(path):
+        done = subprocess.run(["ffprobe", "-v", "error", "-show_streams", str(path)], capture_output=True, text=True)
+        return next(int(line.split("=")[1]) % 360 for line in done.stdout.splitlines() if line.startswith("rotation="))
+
+    assert "rotated" in convert(client, "a.mp4", delete_original=True)["warnings"][0]
+    assert rotation(media / "a.mkv") == degrees and not (media / "a.mp4").exists()
+
+
+def test_convert_never_overwrites(client, media):
+    (media / "Films/Film.mp4").write_text("x")
+    original = (media / FILM).read_bytes()
+    assert "already exists" in convert(client, "Films/Film.mp4", delete_original=True)["error"]
+    assert (media / FILM).read_bytes() == original and (media / "Films/Film.mp4").exists()
+
+
+def test_convert_failure_leaves_everything(client, media):
+    ffmpeg(media / "a.avi", "-c:v", "mpeg4", "-c:a", "adpcm_ms")  # audio that mkvmerge refuses
+    (media / "b.mp4").write_text("not a video")
+    for name in ("a.avi", "b.mp4"):
+        assert convert(client, name, delete_original=True)["state"] == "error"
+    assert sorted(os.listdir(media)) == ["Films", "a.avi", "b.mp4"]
+
+
+def test_convert_takes_one_dvd_file_at_a_time(client, media):
+    for number in (1, 2):
+        ffmpeg(media / f"VTS_01_{number}.VOB", "-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob")
+    convert(client, "VTS_01_1.VOB", delete_original=True)
+    assert mkv._media_info(str(media / "VTS_01_1.mkv"))["duration"] < 5
+    assert sorted(os.listdir(media)) == ["Films", "VTS_01_1.mkv", "VTS_01_2.VOB"]
+
+
+def test_convert_only_takes_other_videos(client, media):
+    (media / "notes.txt").write_text("x")
+    for path in (FILM, "notes.txt", "../a.mp4", None):
+        assert client.post("/api/convert", json={"path": path}).status_code == 400

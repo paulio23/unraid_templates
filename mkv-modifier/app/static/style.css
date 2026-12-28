@@ -89,6 +89,12 @@ tr.removed td:not(.track, .remove) { opacity: .4; }
 }
 .save span { flex: 1; color: var(--muted); }
 
+.list { margin: 14px 0 0; padding: 4px 14px; list-style: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.list li { padding: 8px 0; overflow-wrap: anywhere; }
+.list li + li { border-top: 1px solid var(--line); }
+.list small { display: block; color: var(--muted); }
+.option { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
+
 .job { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .job strong { overflow-wrap: anywhere; }
 .job p, .job ul { grid-column: 1 / -1; margin: 0; color: var(--muted); }
