@@ -4,6 +4,7 @@ A small web page for editing the track headers of MKV files, made for Unraid.
 
 - **Subtitles:** language, name, default, forced, original, hearing impaired, commentary
 - **Audio:** language, name, original, commentary, and removing tracks
+- **Other videos:** convert them to MKV without re-encoding, one at a time or a whole folder
 
 It uses [MKVToolNix](https://mkvtoolnix.download/). Video, audio and subtitles are never re-encoded.
 
@@ -44,6 +45,7 @@ The page also works under a sub-path if the proxy strips that path and the addre
 
 - **Header changes** are written directly into the file and take a moment.
 - **Removing audio tracks** rewrites the file. The new file is built next to the original and checked, and only then replaces it. This needs free space for a second copy. If anything fails, or you cancel, the original stays as it was.
+- **Converting** copies the tracks of MP4, M4V, MOV, 3GP, AVI, DivX, WebM, TS, M2TS, MTS, MPG, MPEG, VOB, FLV, OGV and OGM files into a new MKV next to the original. An existing MKV is never overwritten. You choose whether the original is kept (the default) or deleted. It is only deleted if MediaInfo finds as many tracks and the same length in the MKV. Windows Media (WMV, ASF) is not supported by MKVToolNix.
 - If the server loses power during a rewrite, a file named `mkv-modifier-….tmp` can be left in that folder. It is safe to delete.
 - **Hard links** (for example with a torrent client): a header change also changes the other copy, because both are the same file. The page warns about this.
 

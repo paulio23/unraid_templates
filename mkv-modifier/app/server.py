@@ -32,9 +32,10 @@ sessions = {}  # token -> time it expires; a restart signs everyone out
 
 
 class Job:
-    """One save. Header edits finish at once; removing tracks runs in the background."""
+    """One save or conversion. Header edits finish at once; everything else runs in the background."""
 
-    def __init__(self, path):
+    def __init__(self, path, target=None):
+        self.target = target  # the MKV that a conversion makes
         self.id = uuid.uuid4().hex
         self.path = path
         self.state = "queued"  # queued, running, done, error, warnings, cancelled
@@ -50,7 +51,11 @@ class Job:
 
     def as_dict(self):
         keys = ("id", "state", "progress", "message", "warnings")
-        return {**{k: getattr(self, k) for k in keys}, "path": os.path.relpath(self.path, MEDIA)}
+        return {
+            **{k: getattr(self, k) for k in keys},
+            "path": os.path.relpath(self.path, MEDIA),
+            "target": os.path.relpath(self.target, MEDIA) if self.target else None,
+        }
 
 
 jobs = OrderedDict()
@@ -59,11 +64,11 @@ jobs_lock = threading.Lock()
 remuxer = ThreadPoolExecutor(max_workers=1)
 
 
-def start_job(path):
+def start_job(path, target=None):
     with jobs_lock:
         if any(job.active and job.path == path for job in jobs.values()):
             raise mkv.MkvError("This file is already being saved. Wait for that to finish.")
-        job = Job(path)
+        job = Job(path, target)
         jobs[job.id] = job
         for old in [j.id for j in jobs.values() if not j.active][:-KEEP_JOBS]:
             del jobs[old]
@@ -104,15 +109,29 @@ def stop_job(job):
         process.terminate()
 
 
-def resolve(relative, want_file=False):
+def submit(job, work):
+    """Run work(on_progress=, on_process=, cancelled=) in the background, one job at a time."""
+    def on_process(process):
+        job.process = process
+        if job.stop:
+            process.terminate()
+
+    remuxer.submit(run_job, job, lambda: work(
+        on_progress=lambda percent: setattr(job, "progress", percent),
+        on_process=on_process,
+        cancelled=lambda: job.stop,
+    ))
+
+
+def resolve(relative, extensions=None):
     """Turn a path from the browser into a real path, refusing anything outside the media folder."""
     if not isinstance(relative, str) or "\0" in relative:
         raise mkv.MkvError("Invalid path.")
     path = os.path.realpath(os.path.join(MEDIA, relative.lstrip("/")))
     if path != MEDIA and not path.startswith(MEDIA.rstrip("/") + "/"):
         raise mkv.MkvError("That path is outside the media folder.")
-    if want_file and not (path.lower().endswith(".mkv") and os.path.isfile(path)):
-        raise mkv.MkvError("That MKV file does not exist.")
+    if extensions and not (path.lower().endswith(extensions) and os.path.isfile(path)):
+        raise mkv.MkvError("That video file does not exist.")
     return path
 
 
@@ -221,7 +240,7 @@ def browse():
                     continue
                 if entry.is_dir():
                     folders.append(entry.name)
-                elif entry.name.lower().endswith(".mkv") and entry.is_file():
+                elif entry.name.lower().endswith((".mkv", *mkv.CONVERTIBLE)) and entry.is_file():
                     files.append({"name": entry.name, "size": entry.stat().st_size})
             except (OSError, UnicodeEncodeError):
                 continue  # unreadable, or a name that cannot be sent to a browser and back
@@ -235,7 +254,8 @@ def browse():
 
 @app.get("/api/file")
 def file_info():
-    return jsonify(mkv.read(resolve(request.args.get("path", ""), want_file=True)))
+    path = resolve(request.args.get("path", ""), (".mkv", *mkv.CONVERTIBLE))
+    return jsonify(mkv.read(path, matroska=path.lower().endswith(".mkv")))
 
 
 @app.get("/api/languages")
@@ -249,7 +269,7 @@ def save():
     body = request.get_json()
     if not isinstance(body, dict):
         raise mkv.MkvError("Malformed request.")
-    path = resolve(body.get("path"), want_file=True)
+    path = resolve(body.get("path"), (".mkv",))
     remove = body.get("remove", [])
     accept_warnings = body.get("accept_warnings") is True
     job = start_job(path)
@@ -270,17 +290,24 @@ def save():
         run_job(job, lambda: mkv.apply_edits(path, edits))
         return jsonify(job.as_dict())
 
-    def on_process(process):
-        job.process = process
-        if job.stop:
-            process.terminate()
+    submit(job, lambda **hooks: mkv.remux(path, edits, remove, accept_warnings, **hooks))
+    return jsonify(job.as_dict()), 202
 
-    remuxer.submit(run_job, job, lambda: mkv.remux(
-        path, edits, remove, accept_warnings,
-        on_progress=lambda percent: setattr(job, "progress", percent),
-        on_process=on_process,
-        cancelled=lambda: job.stop,
-    ))
+
+@app.post("/api/convert")
+def convert():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        raise mkv.MkvError("Malformed request.")
+    path = resolve(body.get("path"), mkv.CONVERTIBLE)
+    delete_original = body.get("delete_original") is True
+    target = mkv.converted_path(path)
+    if os.path.lexists(target):
+        raise mkv.MkvError(f"{os.path.basename(target)} already exists in this folder.")
+    if not os.access(os.path.dirname(path), os.W_OK):
+        raise mkv.MkvError("No permission to write in this folder. Check PUID, PGID and the folder's owner.")
+    job = start_job(path, target)
+    submit(job, lambda **hooks: mkv.convert(path, delete_original, **hooks))
     return jsonify(job.as_dict()), 202
 
 

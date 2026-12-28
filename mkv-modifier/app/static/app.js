@@ -14,6 +14,7 @@ const ICONS = {
 let folder = "";        // folder shown on the left
 let listing = null;
 let file = null;        // open file: {path, version, tracks, ...}
+let converting = null;   // paths shown on the conversion page, instead of an open file
 let edits = {};         // {trackId: {field: value}}, only what differs from the file
 let removed = new Set();
 let saving = false;
@@ -109,30 +110,40 @@ function renderListing() {
     rows.push(el("li", {}, el("button", { type: "button", onclick: () => openFolder(join(folder, name)) },
       icon("folder"), el("span", { textContent: name }))));
   }
+  const convertible = listing.files.filter((f) => canConvert(f.name)).map((f) => join(folder, f.name));
+  $("#convert-all").hidden = convertible.length < 2;
+  $("#convert-all").textContent = `Convert ${convertible.length} videos to MKV`;
+  $("#convert-all").onclick = () => openConversion(convertible);
   for (const { name, size: bytes } of listing.files.filter((f) => matches(f.name))) {
     const path = join(folder, name);
     rows.push(el("li", {}, el("button", {
-      type: "button", "aria-current": String(file?.path === path), onclick: () => chooseFile(path),
-    }, icon("file"), el("span", {}, name, el("small", { textContent: size(bytes) })))));
+      type: "button", "aria-current": String(file?.path === path || (converting?.length === 1 && converting[0] === path)),
+      onclick: () => (isMkv(name) ? chooseFile(path) : openConversion([path])),
+    }, icon("file"), el("span", {}, name, el("small", { textContent: isMkv(name) ? size(bytes) : `${size(bytes)}, ${extension(name)}` })))));
   }
   if (!rows.length) {
     const empty = listing.folders.length + listing.files.length === 0;
-    rows.push(el("li", { className: "none", textContent: empty ? "No folders or MKV files here." : "Nothing matches the filter." }));
+    rows.push(el("li", { className: "none", textContent: empty ? "No folders or videos here." : "Nothing matches the filter." }));
   }
   $("#entries").replaceChildren(...rows);
 }
 
 /* Editing */
 
+async function mayLeave(path) {
+  return !dirty() || path === file.path
+    || ask("Discard unsaved changes?", [], `Changes to ${baseName(file.path)} have not been saved.`, "Discard changes");
+}
+
 async function chooseFile(path) {
-  if (dirty() && path !== file?.path && !await ask("Discard unsaved changes?", [], `Changes to ${baseName(file.path)} have not been saved.`, "Discard changes")) return;
-  await loadFile(path);
+  if (await mayLeave(path)) await loadFile(path);
 }
 
 async function loadFile(path) {
   try {
     const info = await api(`api/file?path=${encodeURIComponent(path)}`);
     file = { ...info, path };
+    converting = null;
     edits = {};
     removed = new Set();
     showError(null);
@@ -247,7 +258,7 @@ const keptEdits = () => Object.fromEntries(Object.entries(edits).filter(([id]) =
 
 function updateSave() {
   const bar = $(".save");
-  if (!bar) return;
+  if (!bar || !file) return;
   const count = Object.values(keptEdits()).reduce((sum, changes) => sum + Object.keys(changes).length, 0);
   const parts = [];
   if (count) parts.push(plural(count, "header change"));
@@ -302,16 +313,83 @@ async function submit(body) {
   updateSave();
 }
 
+/* Converting other videos */
+
+const extension = (name) => name.split(".").pop().toUpperCase();
+const isMkv = (name) => extension(name) === "MKV";
+const mkvName = (name) => name.replace(/\.[^.]*$/, ".mkv");
+const exists = (name) => listing.files.some((f) => f.name === name);
+const canConvert = (name) => !isMkv(name) && !exists(mkvName(name));
+
+async function openConversion(paths) {
+  if (!await mayLeave(null)) return;
+  file = null;
+  edits = {};
+  removed = new Set();
+  converting = paths;
+  showError(null);
+  renderListing();
+  const one = paths.length === 1;
+  const names = paths.map(baseName);
+  const nodes = [el("h2", { textContent: one ? names[0] : `Convert ${paths.length} videos to MKV` })];
+  if (one && !canConvert(names[0])) {
+    nodes.push(el("p", { className: "notice", textContent: `${mkvName(names[0])} already exists in this folder, so this video cannot be converted.` }));
+    $("#editor").replaceChildren(...nodes);
+    return;
+  }
+  nodes.push(el("p", { className: "meta", textContent: "Video, audio and subtitles are copied, not re-encoded, so the quality stays the same. Each MKV is saved next to its original." }));
+  const list = el("ul", { className: "list" });
+  if (!one) list.append(...names.map((name) => el("li", { textContent: name })));
+  const box = el("input", { type: "checkbox" });
+  const button = el("button", { type: "button", className: "primary" });
+  const describeButton = () => { button.textContent = box.checked ? `Convert and delete original${one ? "" : "s"}` : one ? "Convert to MKV" : `Convert ${paths.length} videos`; };
+  box.onchange = describeButton;
+  describeButton();
+  button.onclick = () => convert(paths, box.checked, button);
+  nodes.push(list,
+    el("label", { className: "option" }, box, el("span", {}, `Delete the original${one ? "" : "s"} after converting`)),
+    el("p", { className: "meta", textContent: "An original is only deleted if every track and the full length made it into the MKV." }),
+    el("div", { className: "save" }, el("span", {}), button));
+  $("#editor").replaceChildren(...nodes);
+  if (!one) return;
+  button.disabled = true;
+  try {
+    const info = await api(`api/file?path=${encodeURIComponent(paths[0])}`);
+    if (converting !== paths) return;
+    list.append(...info.tracks.map((track) => el("li", {}, { video: "Video", audio: "Audio", subtitles: "Subtitles" }[track.type] || track.type,
+      el("small", { textContent: [describe(track), track.dimensions, track.language !== "und" && (languageName(track.language) || track.language)].filter(Boolean).join(", ") }))));
+    button.disabled = false;
+  } catch (error) { if (converting === paths) showError(error); }
+}
+
+async function convert(paths, deleteOriginal, button) {
+  if (deleteOriginal && !await ask(`Convert and delete ${plural(paths.length, "original")}?`, [],
+    "Each original is deleted for good once its MKV is complete and checked.", "Convert and delete")) return;
+  button.disabled = true;
+  const problems = [];
+  for (const path of paths) {
+    try {
+      watched.set((await api("api/convert", { path, delete_original: deleteOriginal })).id, null);
+    } catch (error) { problems.push(`${baseName(path)}: ${error.message}`); }
+  }
+  if (converting === paths) {
+    $("#editor").replaceChildren(el("p", { className: "empty", textContent: paths.length === 1 ? "The MKV opens here when it is ready." : "The MKVs appear in the folder as they are finished." }));
+  }
+  showError(problems.length ? new Error(problems.join(" ")) : null);
+  await pollJobs();
+}
+
 /* Saves in progress */
 
 const STATES = { queued: "Waiting for another file to finish.", running: "Rewriting the file. The original stays in place until this is complete.", done: "Saved.", cancelled: "Cancelled. The file was not changed." };
+const CONVERT_STATES = { queued: STATES.queued, running: "Converting to MKV.", done: "Converted to MKV.", cancelled: "Cancelled. No MKV was made." };
 
 function jobCard(job) {
   const buttons = el("div", {});
   if (job.state === "queued" || job.state === "running") {
     buttons.append(el("button", { type: "button", textContent: "Cancel", onclick: () => api(`api/jobs/${job.id}/cancel`, {}).then(pollJobs).catch(showError) }));
   } else {
-    if (job.state === "warnings" && watched.has(job.id)) {
+    if (job.state === "warnings" && watched.get(job.id)) {
       buttons.append(el("button", {
         type: "button", textContent: "Rewrite anyway",
         onclick: () => { dismissed.add(job.id); submit({ ...watched.get(job.id), accept_warnings: true }); },
@@ -320,10 +398,25 @@ function jobCard(job) {
     buttons.append(el("button", { type: "button", textContent: "Dismiss", onclick: () => { dismissed.add(job.id); pollJobs(); } }));
   }
   const card = el("div", { className: `job ${job.state}` }, el("strong", { textContent: baseName(job.path) }), buttons,
-    el("p", { textContent: job.message || STATES[job.state] }));
+    el("p", { textContent: job.message || (job.target ? CONVERT_STATES : STATES)[job.state] }));
   if (job.state === "running") card.append(el("progress", { max: 100, value: job.progress, "aria-label": "Progress" }));
   if (job.warnings.length) card.append(el("ul", {}, ...job.warnings.map((text) => el("li", { textContent: text }))));
   return card;
+}
+
+function jobCards(jobs) {
+  const queued = jobs.filter((job) => job.state === "queued");
+  if (queued.length < 2) return jobs.map(jobCard);
+  // A whole folder can be waiting: show those as one line.
+  const cancelAll = el("button", { type: "button", textContent: "Cancel all waiting", onclick: async () => {
+    try {
+      queued.forEach((job) => dismissed.add(job.id));
+      for (const job of queued) await api(`api/jobs/${job.id}/cancel`, {});
+    } catch (error) { showError(error); }
+    pollJobs();
+  } });
+  return [...jobs.filter((job) => job.state !== "queued").map(jobCard),
+    el("div", { className: "job" }, el("strong", { textContent: `${queued.length} more files waiting` }), el("div", {}, cancelAll))];
 }
 
 let timer = 0;
@@ -344,17 +437,20 @@ async function pollJobs() {
     if (firstPoll && !active) dismissed.add(job.id);  // finished before this page was opened
     if (job.state === "done" && jobStates.get(job.id) !== "done" && !firstPoll) {
       if (file?.path === job.path) loadFile(job.path);
+      if (job.target && converting?.length === 1 && converting[0] === job.path) loadFile(job.target);
       if (listing) api(`api/browse?path=${encodeURIComponent(folder)}`).then((fresh) => {
         if (fresh.path === folder) { listing = fresh; renderListing(); }
       }).catch(() => {});
       setTimeout(() => { if (!job.warnings.length) { dismissed.add(job.id); pollJobs(); } }, 6000);
     }
+    const failed = job.state === "error" || job.state === "cancelled";
+    if (failed && jobStates.get(job.id) !== job.state && converting?.length === 1 && converting[0] === job.path) openConversion(converting);
     jobStates.set(job.id, job.state);
   }
   firstPoll = false;
   activePaths = new Set(jobs.filter((job) => job.state === "queued" || job.state === "running").map((job) => job.path));
   updateSave();
-  $("#jobs").replaceChildren(...jobs.filter((job) => !dismissed.has(job.id)).map(jobCard));
+  $("#jobs").replaceChildren(...jobCards(jobs.filter((job) => !dismissed.has(job.id))));
   if (activePaths.size) timer = setTimeout(pollJobs, 1000);
 }
 
