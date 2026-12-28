@@ -19,10 +19,11 @@ The image `ghcr.io/paulio23/mkv-modifier:latest` is published whenever this fold
 
 2. Go to **Docker > Add Container** and choose **mkv-modifier** from the template list.
 3. Set **Media** to the folder with your MKV files and select **Apply**.
+4. Open `http://<your server>:8480`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Port `8080` | `8080` | Web page, HTTP only |
+| Port `8080` in the container | `8480` | Web page, HTTP only |
 | Path `/media` | none | Folder with MKV files, writable |
 | `PUID` / `PGID` | `99` / `100` | User and group that own the files |
 | `TZ` | `America/New_York` | Timezone for the log |
