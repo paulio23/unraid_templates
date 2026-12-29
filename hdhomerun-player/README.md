@@ -1,0 +1,48 @@
+# HDHomeRun Player
+
+A web page for watching the channels of an [HDHomeRun](https://www.silicondust.com/) on a computer or phone, made for Unraid. It lists the channels, and plays the one you select.
+
+It is meant for your home network only: it uses HTTP and has no sign-in.
+
+## Install on Unraid
+
+The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this folder changes on `main`.
+
+1. In the Unraid terminal, download the template:
+
+   ```
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-hdhomerun-player.xml https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-hdhomerun-player.xml
+   ```
+
+2. Go to **Docker > Add Container** and choose **hdhomerun-player** from the template list.
+3. Set **HDHomeRun address** to the IP address of your HDHomeRun and select **Apply**.
+4. Open `http://<your server>:8580`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `HDHOMERUN_HOST` | none | IP address of the HDHomeRun |
+| Port `8080` in the container | `8580` | Web page, HTTP only |
+| Device `/dev/dri` | `/dev/dri` | Graphics devices for converting video. Remove it if the server has none. |
+| `VIDEO_BITRATE` | `8` | Megabits per second |
+| `USE_GPU` | `yes` | `no` always converts on the CPU |
+| `TZ` | `America/New_York` | Timezone for the log |
+| `PUID` / `PGID` | `99` / `100` | User and group that the player runs as |
+| Extra Parameters | `--tmpfs /tmp:size=1g` | Keeps the last seconds of video in memory instead of writing them to the Docker image |
+
+## How it works
+
+- TV channels are usually MPEG-2, which most browsers cannot play. FFmpeg converts them to H.264 with stereo AAC sound while you watch. Interlaced channels become 60 frames a second.
+- At the start, the container tries each graphics device with a short conversion and uses the first that works, so an Nvidia card next to the Intel one does no harm. Without a working one it uses the CPU, and says so on the page and in the log. The Nvidia card itself is not used.
+- Each channel that is being watched takes one tuner, however many people watch it. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
+- Copy protected and ATSC 3.0 channels are left out of the list.
+- Closed captions are not shown, and only the first sound track is played.
+
+## If the page says it uses the CPU
+
+Check that `ls /dev/dri` in the Unraid terminal lists a `renderD…` device, and that the container has the **Intel graphics** setting. The container log says why a device was rejected.
+
+## Development
+
+`docker build --target test .` runs the tests. `docker build -t hdhomerun-player .` builds the image. `python3 tests/fake_hdhomerun.py 9100` starts a simulated HDHomeRun on `127.0.0.1:9100`.
+
+The page includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5 (Apache License 2.0).

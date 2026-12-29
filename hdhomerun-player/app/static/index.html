@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV</title>
+<link rel="icon" href="static/icon.png">
+<link rel="apple-touch-icon" href="static/icon.png">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<main>
+  <div id="screen">
+    <video id="video" controls playsinline></video>
+    <p id="message" role="status">Choose a channel to watch.</p>
+  </div>
+  <div id="bar">
+    <h2 id="title"></h2>
+    <button id="stop" type="button" hidden>Stop</button>
+  </div>
+</main>
+<aside>
+  <h1><img src="static/icon.png" alt="" width="28" height="28">TV</h1>
+  <input id="filter" type="search" placeholder="Find a channel" aria-label="Find a channel">
+  <ul id="channels"></ul>
+  <p id="note"></p>
+</aside>
+<script src="static/hls.light.min.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>
