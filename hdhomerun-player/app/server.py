@@ -14,7 +14,7 @@ import tv
 
 HOST = re.sub(r"^https?://|/+$", "", os.environ.get("HDHOMERUN_HOST", "").strip())
 PORT = int(os.environ.get("PORT", "8080"))
-WORK_DIR = os.environ.get("WORK_DIR", "/tmp/streams")
+WORK_DIR = os.environ.get("WORK_DIR", "/dev/shm/streams")
 VIEWER = re.compile(r"[0-9a-f]{32}")
 
 log = logging.getLogger("hdhomerun-player")
