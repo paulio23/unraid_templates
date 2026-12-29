@@ -18,7 +18,8 @@ RUN pytest -q -p no:cacheprovider /tests
 FROM runtime
 LABEL org.opencontainers.image.source="https://github.com/paulio23/unraid_templates" \
       org.opencontainers.image.description="Watch HDHomeRun channels in the browser"
-ENV PUID=99 PGID=100 PORT=8080 WORK_DIR=/tmp/streams
+# /dev/shm is always memory in a container, so video never reaches the Docker image or a disk.
+ENV PUID=99 PGID=100 PORT=8080 WORK_DIR=/dev/shm/streams
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
   CMD ["python3", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/healthz', timeout=4)"]

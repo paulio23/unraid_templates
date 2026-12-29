@@ -14,7 +14,7 @@ import urllib.request
 log = logging.getLogger("hdhomerun-player")
 
 SEGMENT_SECONDS = 1
-SEGMENTS_KEPT = 40
+SEGMENTS_KEPT = 30
 SEGMENTS_TO_START = 3
 VIEWER_TIMEOUT = 30  # seconds without a request before a viewer counts as gone
 START_TIMEOUT = 40
