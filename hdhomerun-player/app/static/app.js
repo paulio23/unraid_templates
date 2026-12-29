@@ -12,6 +12,8 @@ let current = null; // number of the chosen channel
 let attempt = 0; // goes up with every start or stop, so that older ones give up
 let retries = 0;
 let hls = null;
+let codec = "h264";
+let bitrate = null;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -57,10 +59,52 @@ function showChannels() {
   }));
 }
 
+// 1080p at 60 frames a second. A browser says no if the device lacks a chip for H.265.
+function playsH265() {
+  const type = 'video/mp4; codecs="hvc1.1.6.L123.B0"';
+  const source = window.ManagedMediaSource || window.MediaSource;
+  return source ? source.isTypeSupported(type) : video.canPlayType(type) !== "";
+}
+
+function saved(name) {
+  try { return localStorage.getItem(name); } catch { return null; }
+}
+
+function save(name, value) {
+  try { localStorage.setItem(name, value); } catch { /* private window: applies to this visit only */ }
+}
+
+function showQuality(data) {
+  const h265 = playsH265();
+  $("codec").replaceChildren(new Option("H.264", "h264"));
+  if (data.codecs.includes("h265")) {
+    const option = new Option(h265 ? "H.265" : "H.265 (not on this device)", "h265");
+    option.disabled = !h265;
+    $("codec").append(option);
+  }
+  $("codec-label").hidden = data.codecs.length < 2;
+  codec = saved("codec") === "h265" && h265 && data.codecs.includes("h265") ? "h265" : "h264";
+  $("codec").value = codec;
+
+  $("bitrate").replaceChildren(...data.bitrates.map((b) => new Option(`${b} Mbps`, b)));
+  const chosen = Number(saved("bitrate"));
+  bitrate = data.bitrates.includes(chosen) ? chosen : data.bitrate;
+  $("bitrate").value = bitrate;
+}
+
+function changeQuality() {
+  codec = $("codec").value;
+  bitrate = Number($("bitrate").value);
+  save("codec", codec);
+  save("bitrate", bitrate);
+  if (current) start(current);
+}
+
 async function loadChannels() {
   try {
     const data = await api("api/channels");
     channels = data.channels;
+    showQuality(data);
     $("note").textContent = !channels.length ? "The HDHomeRun has no channels yet. Run a channel scan on it first."
       : data.gpu ? "" : "Converting video on the server's CPU, because no usable Intel graphics were found.";
   } catch (err) {
@@ -111,7 +155,7 @@ async function connect() {
   unload();
   say("Tuning…");
   try {
-    await api("api/watch", { viewer, channel: current });
+    await api("api/watch", { viewer, channel: current, codec, bitrate: bitrate ?? undefined });
     for (;;) {
       await wait(POLL_MS);
       if (mine !== attempt) return;
@@ -133,6 +177,7 @@ function play(mine) {
     hls = new Hls({ backBufferLength: 60 });
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR && codec === "h265") return leaveH265(mine);
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && retries++ < MAX_RETRIES) hls.recoverMediaError();
       else reconnect(mine);
     });
@@ -140,12 +185,24 @@ function play(mine) {
     hls.attachMedia(video);
   } else {
     video.src = address; // older iPhones play HLS themselves
-    video.onerror = () => video.hasAttribute("src") && reconnect(mine);
+    video.onerror = () => {
+      if (!video.hasAttribute("src")) return;
+      if (codec === "h265" && video.error?.code >= MediaError.MEDIA_ERR_DECODE) leaveH265(mine);
+      else reconnect(mine);
+    };
   }
   // Browsers can refuse to start with sound, for example after reloading the page.
   video.play().catch((err) => {
     if (mine === attempt && err.name === "NotAllowedError") say("");
   });
+}
+
+// Some browsers say they play H.265 and then fail.
+function leaveH265(mine) {
+  if (mine !== attempt) return;
+  $("codec").value = "h264";
+  $("note").textContent = "This device could not play H.265, so the player went back to H.264.";
+  changeQuality();
 }
 
 // The stream broke off: show why if the server knows, and otherwise tune again.
@@ -167,6 +224,8 @@ video.addEventListener("playing", () => say(""));
 video.addEventListener("timeupdate", () => { if (video.currentTime > 60) retries = 0; });
 $("stop").onclick = () => { location.hash = ""; };
 $("filter").oninput = showChannels;
+$("codec").onchange = changeQuality;
+$("bitrate").onchange = changeQuality;
 addEventListener("pagehide", () => navigator.sendBeacon(`api/leave/${viewer}`));
 addEventListener("pageshow", (event) => { if (event.persisted && current) start(current); });
 

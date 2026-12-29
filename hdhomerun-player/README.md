@@ -23,20 +23,27 @@ The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this 
 | `HDHOMERUN_HOST` | none | IP address of the HDHomeRun |
 | Port `8080` in the container | `8580` | Web page, HTTP only |
 | Device `/dev/dri` | `/dev/dri` | Graphics devices for converting video. Remove it if the server has none. |
-| `VIDEO_BITRATE` | `8` | Megabits per second |
+| `VIDEO_BITRATE` | `8` | Bandwidth in megabits per second for devices that have not chosen one on the page |
 | `USE_GPU` | `yes` | `no` always converts on the CPU |
 | `TZ` | `America/New_York` | Timezone for the log |
 | `PUID` / `PGID` | `99` / `100` | User and group that the player runs as |
-| Extra Parameters | `--shm-size=1g` | Most memory that video may use. Docker's own limit of 64 MB is only enough for one channel. |
+| Extra Parameters | `--shm-size=1g` | Most memory that video may use. Docker's own limit of 64 MB is only enough for one channel at 8 Mbps. |
 
 ## How it works
 
-- TV channels are usually MPEG-2, which most browsers cannot play. FFmpeg converts them to H.264 with stereo AAC sound while you watch. Interlaced channels become 60 frames a second.
+- TV channels are usually MPEG-2, which most browsers cannot play. FFmpeg converts them to H.264 or H.265 with stereo AAC sound while you watch. Interlaced channels become 60 frames a second.
 - At the start, the container tries each graphics device with a short conversion and uses the first that works, so an Nvidia card next to the Intel one does no harm. Without a working one it uses the CPU, and says so on the page and in the log. The Nvidia card itself is not used.
-- Each channel that is being watched takes one tuner, however many people watch it. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
+- Everyone who watches the same channel with the same codec and bandwidth shares one tuner. A different choice takes another tuner. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
 - Video stays in memory (`/dev/shm`). Only about the last 30 seconds of each channel are kept, and they are deleted when it stops. Nothing is written to the Docker image or a disk, apart from short text lines in the container log.
 - Copy protected and ATSC 3.0 channels are left out of the list.
 - Closed captions are not shown, and only the first sound track is played.
+
+## Codec and bandwidth
+
+The menus next to the picture apply to the device you use, which remembers them. Changing one while watching tunes to the channel again, which takes a few seconds.
+
+- **H.264** plays everywhere. **H.265** needs less bandwidth for the same picture. It is offered only if the server's graphics can make it, and only on devices whose browser can play it.
+- With little bandwidth the picture is made smaller, because that looks better: up to 480 lines at 1 Mbps, and up to 720 lines at 2 or 4 Mbps (2 Mbps with H.265).
 
 ## If the page says it uses the CPU
 

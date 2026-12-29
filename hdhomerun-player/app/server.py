@@ -16,10 +16,13 @@ HOST = re.sub(r"^https?://|/+$", "", os.environ.get("HDHOMERUN_HOST", "").strip(
 PORT = int(os.environ.get("PORT", "8080"))
 WORK_DIR = os.environ.get("WORK_DIR", "/dev/shm/streams")
 VIEWER = re.compile(r"[0-9a-f]{32}")
+BITRATES = [1, 2, 4, 8, 12, 20]  # megabits per second
+KINDS = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".m4s": "video/iso.segment", ".mp4": "video/mp4"}
 
 log = logging.getLogger("hdhomerun-player")
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 10_000
+default_bitrate = 8
 player = tv.Tv(tv.Encoder(), WORK_DIR)
 
 
@@ -30,7 +33,7 @@ def on_tv_error(err):
 
 @app.after_request
 def no_cache(response):
-    if not request.path.endswith(".ts"):
+    if not request.path.endswith((".ts", ".m4s")):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -48,19 +51,21 @@ def health():
 @app.get("/api/channels")
 def channels():
     listed = [{k: c[k] for k in ("number", "name", "hd")} for c in tv.read_lineup(HOST)]
-    return jsonify(channels=listed, gpu=bool(player.encoder.device))
+    return jsonify(channels=listed, gpu=bool(player.encoder.device), codecs=player.encoder.codecs,
+                   bitrates=sorted({*BITRATES, default_bitrate}), bitrate=default_bitrate)
 
 
 @app.post("/api/watch")
 def watch():
     body = request.get_json()
     viewer, number = str(body.get("viewer")), body.get("channel")
-    if not VIEWER.fullmatch(viewer):
+    codec, bitrate = body.get("codec", "h264"), body.get("bitrate", default_bitrate)
+    if not VIEWER.fullmatch(viewer) or codec not in player.encoder.codecs or bitrate not in (*BITRATES, default_bitrate):
         abort(400)
     channel = next((c for c in tv.read_lineup(HOST) if c["number"] == number), None)
     if not channel:
         raise tv.TvError(f"Channel {number} is not in the channel list.")
-    player.watch(viewer, channel)
+    player.watch(viewer, channel, codec, bitrate)
     return jsonify(state="starting")
 
 
@@ -83,8 +88,7 @@ def stream_file(viewer, name):
     stream = player.find(viewer)
     if not stream or stream.error:
         abort(404)
-    kind = "application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t"
-    return send_from_directory(stream.folder, name, mimetype=kind)
+    return send_from_directory(stream.folder, name, mimetype=KINDS.get(os.path.splitext(name)[1]))
 
 
 def clean_up_forever():
@@ -99,18 +103,19 @@ def shut_down(*_):
 
 
 def main():
+    global default_bitrate
     from waitress import serve
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        bitrate = int(os.environ.get("VIDEO_BITRATE") or 8)
-        if not 1 <= bitrate <= 50:
+        default_bitrate = int(os.environ.get("VIDEO_BITRATE") or 8)
+        if not 1 <= default_bitrate <= 50:
             raise ValueError
     except ValueError:
         sys.exit("VIDEO_BITRATE must be a whole number from 1 to 50.")
     shutil.rmtree(WORK_DIR, ignore_errors=True)
     os.makedirs(WORK_DIR, exist_ok=True)
-    player.encoder = tv.find_encoder(bitrate, os.environ.get("USE_GPU", "yes").lower() not in ("no", "false", "0"))
+    player.encoder = tv.find_encoder(os.environ.get("USE_GPU", "yes").lower() not in ("no", "false", "0"))
     signal.signal(signal.SIGTERM, shut_down)
     signal.signal(signal.SIGINT, shut_down)
     threading.Thread(target=clean_up_forever, daemon=True).start()
