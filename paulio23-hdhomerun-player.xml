@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>hdhomerun-player</Name>
+  <Repository>ghcr.io/paulio23/hdhomerun-player:latest</Repository>
+  <Registry>https://github.com/paulio23/unraid_templates/pkgs/container/hdhomerun-player</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/paulio23/unraid_templates/issues</Support>
+  <Project>https://github.com/paulio23/unraid_templates/tree/main/hdhomerun-player</Project>
+  <Overview>Watch the channels of an HDHomeRun in the browser of a computer or phone. Lists all channels, and plays the one you select. Converts video on Intel graphics, or on the CPU without them. ATSC 3.0 and copy protected channels are left out. For your home network only: HTTP, no sign-in.</Overview>
+  <Category>MediaApp:Video MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-hdhomerun-player.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/paulio23/unraid_templates/main/hdhomerun-player.png</Icon>
+  <ExtraParams>--tmpfs /tmp:size=1g</ExtraParams>
+  <PostArgs/>
+  <Config Name="HDHomeRun address" Target="HDHOMERUN_HOST" Default="" Mode="" Description="IP address of your HDHomeRun, for example 192.168.1.50. Give it a fixed address in your router." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Web Port" Target="8080" Default="8580" Mode="tcp" Description="Port of the web page (HTTP). Change it if another container already uses 8580." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Intel graphics" Target="/dev/dri" Default="/dev/dri" Mode="" Description="The server's graphics devices. The Intel one is found automatically. Remove this setting if the server has no /dev/dri, to convert on the CPU." Type="Device" Display="always" Required="false" Mask="false">/dev/dri</Config>
+  <Config Name="Video bitrate" Target="VIDEO_BITRATE" Default="8" Mode="" Description="Picture quality in megabits per second. Lower it if phones stutter on Wi-Fi." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="Container timezone, used in the log" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID the player runs as (99 is nobody)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID the player runs as (100 is users)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>
