@@ -45,14 +45,20 @@ main { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-h
 }
 #bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 20px; }
 h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+#quality { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-left: auto; }
+#quality label { font-size: 14px; color: var(--muted); }
+select { margin-left: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+#codec { width: 6em; } /* not as wide as its longest choice */
 #stop { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
 
 @media (max-width: 800px) {
   body { display: block; height: auto; }
   main { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--line); }
   #screen { flex: none; aspect-ratio: 16 / 9; max-height: 70dvh; }
-  #bar { min-height: 0; padding: 8px 16px; }
-  #bar:not(:has(#stop:not([hidden]))) { display: none; }
+  #bar { min-height: 0; padding: 8px 16px; display: grid; grid-template-columns: 1fr auto; }
+  #title:empty { display: none; }
+  #quality { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  select { font-size: 16px; } /* smaller text makes iPhones zoom in */
   aside { border: 0; min-height: 100dvh; }
   #channels { overflow: visible; }
 }
