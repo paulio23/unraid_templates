@@ -88,6 +88,9 @@ tr.removed td:not(.track, .remove) { opacity: .4; }
   margin: 26px -28px 0; padding: 14px 28px; background: var(--panel); border-top: 1px solid var(--line);
 }
 .save span { flex: 1; color: var(--muted); }
+.save:has(#checks:not([hidden])) { flex-wrap: wrap; }
+#checks { flex-basis: 100%; max-height: 30vh; overflow: auto; padding: 8px 12px; border-radius: 6px; background: var(--changed); font-size: 14px; }
+#checks ul { margin: 2px 0 0; padding-left: 18px; }
 
 .list { margin: 14px 0 0; padding: 4px 14px; list-style: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .list li { padding: 8px 0; overflow-wrap: anywhere; }

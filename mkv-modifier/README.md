@@ -44,6 +44,7 @@ The page also works under a sub-path if the proxy strips that path and the addre
 ## How files are changed
 
 - **Header changes** are written directly into the file and take a moment.
+- **Unusual combinations** are pointed out above the Save button, but can be saved: several default subtitles, original tracks in different languages, and subtitles that are both forced and hearing impaired.
 - **Removing audio tracks** rewrites the file. The new file is built next to the original and checked, and only then replaces it. This needs free space for a second copy. If anything fails, or you cancel, the original stays as it was.
 - **Converting** copies the tracks of MP4, M4V, MOV, 3GP, AVI, DivX, WebM, TS, M2TS, MTS, MPG, MPEG, VOB, FLV, OGV and OGM files into a new MKV next to the original. An existing MKV is never overwritten. You choose whether the original is kept (the default) or deleted. It is only deleted if MediaInfo finds as many tracks and the same length in the MKV. Windows Media (WMV, ASF) is not supported by MKVToolNix.
 - If the server loses power during a rewrite, a file named `mkv-modifier-….tmp` can be left in that folder. It is safe to delete.

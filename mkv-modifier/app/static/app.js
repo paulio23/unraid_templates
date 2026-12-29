@@ -241,7 +241,7 @@ function renderEditor() {
     }));
   }
   nodes.push(el("fieldset", {}, ...trackTable("audio", "Audio"), ...trackTable("subtitles", "Subtitles")));
-  nodes.push(el("div", { className: "save" }, el("span", {}),
+  nodes.push(el("div", { className: "save" }, el("div", { id: "checks", role: "status", hidden: true }), el("span", {}),
     el("button", { type: "button", className: "undo", textContent: "Undo changes", onclick: renderFresh }),
     el("button", { type: "button", className: "primary", onclick: () => save() })));
   $("#editor").replaceChildren(...nodes);
@@ -256,6 +256,34 @@ function renderFresh() {
 
 const keptEdits = () => Object.fromEntries(Object.entries(edits).filter(([id]) => !removed.has(Number(id))));
 
+const listed = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+
+// Combinations that are valid but probably not meant. They never stop a save.
+function oddCombinations() {
+  const tracks = file.tracks.filter((t) => t.position && !removed.has(t.id)).map((t) => ({ ...t, ...edits[t.id] }));
+  const subtitles = tracks.filter((t) => t.type === "subtitles");
+  const found = [];
+
+  const defaults = subtitles.filter((t) => t.default);
+  if (defaults.length > 1) found.push(`${listed(defaults.map(label))} are marked as default. Players usually show only one of them.`);
+
+  const originals = new Map();  // language without its region -> tracks
+  for (const track of tracks.filter((t) => t.original)) {
+    const code = track.language.split("-")[0].toLowerCase();
+    const name = languageName(code) || code;
+    if (code !== "und") originals.set(name, [...(originals.get(name) || []), label(track)]);
+  }
+  if (originals.size > 1) {
+    const parts = [...originals].map(([name, labels]) => `${name} (${listed(labels)})`);
+    found.push(`Tracks in different languages are marked as original: ${listed(parts)}.`);
+  }
+
+  for (const track of subtitles.filter((t) => t.forced && t.hearing_impaired)) {
+    found.push(`${label(track)} is marked as both forced and hearing impaired. Forced subtitles usually hold only the foreign dialogue.`);
+  }
+  return found;
+}
+
 function updateSave() {
   const bar = $(".save");
   if (!bar || !file) return;
@@ -264,6 +292,13 @@ function updateSave() {
   if (count) parts.push(plural(count, "header change"));
   if (removed.size) parts.push(`${plural(removed.size, "audio track")} to remove`);
   bar.querySelector("span").textContent = parts.join(", ") || "No changes yet.";
+  const checks = $("#checks");
+  const found = parts.length ? oddCombinations() : [];
+  checks.hidden = !found.length;
+  if (checks.dataset.shown !== found.join("\n")) {  // rebuilt only on a change, so screen readers do not repeat it
+    checks.dataset.shown = found.join("\n");
+    checks.replaceChildren(el("strong", { textContent: "Check before saving" }), el("ul", {}, ...found.map((text) => el("li", { textContent: text }))));
+  }
   const busy = saving || activePaths.has(file.path);
   $("#editor fieldset").disabled = busy;
   bar.querySelector(".undo").disabled = busy || !parts.length;
