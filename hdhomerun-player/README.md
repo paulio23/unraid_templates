@@ -27,7 +27,7 @@ The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this 
 | `USE_GPU` | `yes` | `no` always converts on the CPU |
 | `TZ` | `America/New_York` | Timezone for the log |
 | `PUID` / `PGID` | `99` / `100` | User and group that the player runs as |
-| Extra Parameters | `--shm-size=1g` | Most memory that video may use. Docker's own limit of 64 MB is only enough for one channel at 8 Mbps. |
+| Extra Parameters | `--shm-size=1g --memory=3g` | Memory limits (Advanced View). `--shm-size` is the most that video may use. Docker's own limit of 64 MB is only enough for one channel at 8 Mbps. `--memory` is the most that the whole container may use, video included. Two channels at 20 Mbps, converted on the CPU, used 640 MB in a test. |
 
 ## How it works
 
