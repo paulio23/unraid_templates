@@ -38,7 +38,7 @@ class Settings(NamedTuple):
     """How to convert a channel. People with the same settings share one conversion."""
     codec: str = "h264"
     bitrate: int = 8  # megabits per second
-    check: float = 2  # most seconds of a channel to examine before converting it
+    check: float = 1  # most seconds of a channel to examine before converting it
     piece: float = 1  # seconds of video in each file that the browser loads
     height: int | str = "auto"
     fps: int = 60
