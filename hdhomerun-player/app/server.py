@@ -59,13 +59,18 @@ def channels():
 def watch():
     body = request.get_json()
     viewer, number = str(body.get("viewer")), body.get("channel")
-    codec, bitrate = body.get("codec", "h264"), body.get("bitrate", default_bitrate)
-    if not VIEWER.fullmatch(viewer) or codec not in player.encoder.codecs or bitrate not in (*BITRATES, default_bitrate):
+    choices = {"codec": player.encoder.codecs, "bitrate": (*BITRATES, default_bitrate), **tv.CHOICES}
+    chosen = {"bitrate": default_bitrate, **{k: body[k] for k in choices if k in body}}
+    if not VIEWER.fullmatch(viewer) or any(value not in choices[name] for name, value in chosen.items()):
         abort(400)
-    channel = next((c for c in tv.read_lineup(HOST) if c["number"] == number), None)
-    if not channel:
+    lineup = tv.read_lineup(HOST)
+    place = next((i for i, c in enumerate(lineup) if c["number"] == number), None)
+    if place is None:
         raise tv.TvError(f"Channel {number} is not in the channel list.")
-    player.watch(viewer, channel, codec, bitrate)
+    neighbors = []
+    if body.get("ahead") is True:
+        neighbors = [lineup[i] for i in (place + 1, place - 1) if 0 <= i < len(lineup)]
+    player.watch(viewer, lineup[place], tv.Settings(**chosen), body.get("keep") is True, neighbors)
     return jsonify(state="starting")
 
 
@@ -74,7 +79,7 @@ def state(viewer):
     stream = player.find(viewer)
     if not stream:
         return jsonify(state="gone")
-    return jsonify(state=stream.state, error=stream.error)
+    return jsonify(state=stream.state(request.args.get("start", 3, float)), error=stream.error)
 
 
 @app.post("/api/leave/<viewer>")

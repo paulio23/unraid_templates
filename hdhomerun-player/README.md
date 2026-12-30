@@ -33,7 +33,7 @@ The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this 
 
 - TV channels are usually MPEG-2, which most browsers cannot play. FFmpeg converts them to H.264 or H.265 with stereo AAC sound while you watch. Interlaced channels become 60 frames a second.
 - At the start, the container tries each graphics device with a short conversion and uses the first that works, so an Nvidia card next to the Intel one does no harm. Without a working one it uses the CPU, and says so on the page and in the log. The Nvidia card itself is not used.
-- Everyone who watches the same channel with the same codec and bandwidth shares one tuner. A different choice takes another tuner. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
+- Everyone who watches the same channel with the same codec, bandwidth and advanced settings shares one tuner. A different choice takes another tuner. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
 - Video stays in memory (`/dev/shm`). Only about the last 30 seconds of each channel are kept, and they are deleted when it stops. Nothing is written to the Docker image or a disk, apart from short text lines in the container log.
 - Copy protected and ATSC 3.0 channels are left out of the list.
 - Closed captions are not shown, and only the first sound track is played.
@@ -44,6 +44,14 @@ The menus next to the picture apply to the device you use, which remembers them.
 
 - **H.264** plays everywhere. **H.265** needs less bandwidth for the same picture. It is offered only if the server's graphics can make it, and only on devices whose browser can play it.
 - With little bandwidth the picture is made smaller, because that looks better: up to 480 lines at 1 Mbps, and up to 720 lines at 2 or 4 Mbps (2 Mbps with H.265).
+
+## Advanced settings
+
+The box under the picture also applies to the device you use. It shows how long the last channel took to start, so you can see what a setting does.
+
+- **Quicker channel changes:** choose less video under **Start after**, shorter **video pieces**, and less time to **examine the channel**. With a simulated tuner, the defaults took 3.1 to 3.3 seconds and the lowest values 0.6 to 0.7 seconds. A real tuner also needs time to lock on to the signal. If playing stutters or a channel has no sound, go back up.
+- **Keep the last channel running** and **Tune the next and previous channel ahead** use extra tuners and are off by default. A channel that someone chooses on the page takes a tuner back from them if all are in use. Other apps, such as a recorder, cannot take one back.
+- **Picture and sound:** picture size, pictures per second, encoder effort and sound quality.
 
 ## If the page says it uses the CPU
 
