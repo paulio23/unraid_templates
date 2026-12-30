@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import fake_hdhomerun
+import names
 import server
 import tv
 
@@ -26,9 +27,12 @@ def device(monkeypatch):
 
 
 @pytest.fixture
-def client(device, tmp_path, monkeypatch):
+def client(device, tmp_path, tmp_path_factory, monkeypatch):
     player = tv.Tv(tv.Encoder(), str(tmp_path))
     monkeypatch.setattr(server, "player", player)
+    empty = tmp_path_factory.mktemp("config") / "channels.conf"
+    empty.touch()
+    monkeypatch.setattr(server, "NAMES_FILE", str(empty))
     yield server.app.test_client()
     player.stop_all()
 
@@ -57,6 +61,36 @@ def test_channel_list_leaves_out_what_cannot_be_played(client):
     reply = client.get("/api/channels").json
     assert [c["number"] for c in reply["channels"]] == ["2.1", "4.1", "5.1", "7.1"]
     assert reply["channels"][0] == {"number": "2.1", "name": "Interlaced", "hd": True}
+
+
+def test_names_file_can_be_edited_without_a_restart(client, caplog):
+    listed = lambda: [c["name"] for c in client.get("/api/channels").json["channels"]]
+    # As Windows Notepad saves it, with a byte order mark.
+    lines = ["# 5.1 = No", "", "2.1 = CBS (WFSB)", " 4.1=UniMás = #1 ", "5.1 =", "7.1 Fox", "99.1 = Not received"]
+    with open(server.NAMES_FILE, "w", encoding="utf-8-sig", newline="\r\n") as file:
+        file.write("\n".join(lines))
+    assert listed() == ["CBS (WFSB)", "UniMás = #1", "Another", "Weak"]
+    assert "line 6" in caplog.text and "line 5" not in caplog.text
+    with open(server.NAMES_FILE, "w") as file:
+        file.write("5.1 = Fox")
+    assert listed() == ["Interlaced", "Progressive", "Fox", "Weak"]
+
+
+def test_prefilled_names_file(tmp_path, caplog):
+    path = tmp_path / "channels.conf"
+    names.create(str(path))
+    assert names.read(str(path))["3.1"] == "CBS (WFSB)"
+    path.write_text("3.1 = Mine")
+    names.create(str(path))
+    assert names.read(str(path)) == {"3.1": "Mine"}
+    assert not caplog.records  # every prefilled line can be read
+
+
+def test_names_without_a_mapped_folder(tmp_path):
+    path = tmp_path / "missing" / "channels.conf"
+    names.create(str(path))
+    assert not path.parent.exists()
+    assert names.read(str(path))["35.10"] == "WEST (WHCT)"
 
 
 @pytest.mark.parametrize("host", ["", "127.0.0.1:1"])
