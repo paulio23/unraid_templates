@@ -22,6 +22,76 @@
     </div>
     <button id="stop" type="button" hidden>Stop</button>
   </div>
+  <details id="advanced">
+    <summary>Advanced settings</summary>
+    <p id="took">Choose a channel to see how long it takes to start.</p>
+    <h3>Changing channels</h3>
+    <label>Start after
+      <select name="start">
+        <option value="0.5">0.5 seconds of video</option>
+        <option value="1">1 second of video</option>
+        <option value="2">2 seconds of video</option>
+        <option value="3" selected>3 seconds of video (default)</option>
+      </select>
+      <small>Less starts sooner, but can stutter on weak Wi-Fi.</small>
+    </label>
+    <label>Length of video pieces
+      <select name="piece">
+        <option value="0.5">0.5 seconds</option>
+        <option value="1" selected>1 second (default)</option>
+        <option value="2">2 seconds</option>
+      </select>
+      <small>Playing starts after whole pieces, so short ones start sooner. Long ones look slightly better.</small>
+    </label>
+    <label>Examine the channel for
+      <select name="check">
+        <option value="0.5">up to 0.5 seconds</option>
+        <option value="1">up to 1 second</option>
+        <option value="2" selected>up to 2 seconds (default)</option>
+      </select>
+      <small>If a channel has no sound or does not start, choose more.</small>
+    </label>
+    <label class="check"><input type="checkbox" name="keep"> Keep the last channel running for 30 seconds
+      <small>Going back to it is quicker. Uses one more tuner.</small>
+    </label>
+    <label class="check"><input type="checkbox" name="ahead"> Tune the next and previous channel ahead
+      <small>Going up or down the list is quicker. Uses up to two more tuners and more of the server.</small>
+    </label>
+    <p>Channels that you choose on this page take a tuner back from these two when all are in use. Other apps, such as a recorder, cannot.</p>
+    <h3>Picture and sound</h3>
+    <label>Picture size
+      <select name="height">
+        <option value="auto" selected>Fits the bandwidth (default)</option>
+        <option value="full">As broadcast</option>
+        <option value="720">Up to 720 lines</option>
+        <option value="480">Up to 480 lines</option>
+      </select>
+      <small>A smaller picture has fewer blocks at low bandwidth.</small>
+    </label>
+    <label>Pictures per second
+      <select name="fps">
+        <option value="60" selected>60 (default)</option>
+        <option value="30">30</option>
+      </select>
+      <small>60 is smoother for sports. 30 is less work for the server and sharper at low bandwidth.</small>
+    </label>
+    <label>Encoder effort
+      <select name="effort">
+        <option value="fast">Fast</option>
+        <option value="balanced" selected>Balanced (default)</option>
+        <option value="best">Best picture</option>
+      </select>
+      <small>More effort looks better at the same bandwidth, but is more work for the server.</small>
+    </label>
+    <label>Sound quality
+      <select name="audio">
+        <option value="128">128 kbps</option>
+        <option value="192" selected>192 kbps (default)</option>
+        <option value="320">320 kbps</option>
+      </select>
+    </label>
+    <button id="reset" type="button">Back to defaults</button>
+  </details>
 </main>
 <aside>
   <h1><img src="static/icon.png" alt="" width="28" height="28">TV</h1>

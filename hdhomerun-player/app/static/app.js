@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const video = $("video");
-const POLL_MS = 500;
+const POLL_MS = 100;
 const RETRY_MS = 3000;
 const MAX_RETRIES = 3;
 
@@ -14,6 +14,8 @@ let retries = 0;
 let hls = null;
 let codec = "h264";
 let bitrate = null;
+let chosenAt = null; // when the channel was chosen, until it plays
+const advanced = [...document.querySelectorAll("#advanced select, #advanced input")];
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -100,6 +102,44 @@ function changeQuality() {
   if (current) start(current);
 }
 
+const readSetting = (field) => (field.type === "checkbox" ? String(field.checked) : field.value);
+
+function writeSetting(field, value) {
+  if (field.type === "checkbox") {
+    field.checked = value === "true";
+    return;
+  }
+  const options = [...field.options];
+  field.value = (options.find((o) => o.value === value) || options.find((o) => o.defaultSelected)).value;
+}
+
+function advancedSettings() {
+  return Object.fromEntries(advanced.map((f) => [f.name,
+    f.type === "checkbox" ? f.checked : isNaN(f.value) ? f.value : Number(f.value)]));
+}
+
+function watchRequest() {
+  const { start, ...settings } = advancedSettings();
+  return api("api/watch", { viewer, channel: current, codec, bitrate: bitrate ?? undefined, ...settings });
+}
+
+function changeAdvanced(event) {
+  const field = event.target;
+  save(field.name, readSetting(field));
+  if (!current || field.name === "start") return; // that one is for the next channel
+  if (field.type === "checkbox") watchRequest().catch(() => {}); // changes nothing about the picture
+  else start(current);
+}
+
+function resetAdvanced() {
+  const before = JSON.stringify(advancedSettings());
+  for (const field of advanced) {
+    writeSetting(field, null);
+    save(field.name, readSetting(field));
+  }
+  if (current && JSON.stringify(advancedSettings()) !== before) start(current);
+}
+
 async function loadChannels() {
   try {
     const data = await api("api/channels");
@@ -129,6 +169,7 @@ function choose(number) {
 function start(number) {
   retries = 0;
   current = number;
+  chosenAt = performance.now();
   const channel = channels.find((c) => c.number === number);
   const label = channel ? `${number} ${channel.name}` : number;
   $("title").textContent = label;
@@ -141,6 +182,7 @@ function start(number) {
 function stop() {
   attempt++;
   current = null;
+  chosenAt = null;
   unload();
   say("Choose a channel to watch.");
   $("title").textContent = "";
@@ -155,11 +197,11 @@ async function connect() {
   unload();
   say("Tuning…");
   try {
-    await api("api/watch", { viewer, channel: current, codec, bitrate: bitrate ?? undefined });
+    await watchRequest();
     for (;;) {
       await wait(POLL_MS);
       if (mine !== attempt) return;
-      const { state, error } = await api(`api/state/${viewer}`);
+      const { state, error } = await api(`api/state/${viewer}?start=${advancedSettings().start}`);
       if (mine !== attempt) return;
       if (state === "error") throw new Error(error);
       if (state === "gone") throw new Error("The channel stopped. Choose it again.");
@@ -220,12 +262,22 @@ async function reconnect(mine) {
   if (mine === attempt) connect();
 }
 
-video.addEventListener("playing", () => say(""));
+video.addEventListener("playing", () => {
+  say("");
+  if (chosenAt === null) return;
+  $("took").textContent = `The last channel took ${((performance.now() - chosenAt) / 1000).toFixed(1)} seconds to start.`;
+  chosenAt = null;
+});
 video.addEventListener("timeupdate", () => { if (video.currentTime > 60) retries = 0; });
 $("stop").onclick = () => { location.hash = ""; };
 $("filter").oninput = showChannels;
 $("codec").onchange = changeQuality;
 $("bitrate").onchange = changeQuality;
+$("reset").onclick = resetAdvanced;
+for (const field of advanced) {
+  field.onchange = changeAdvanced;
+  writeSetting(field, saved(field.name));
+}
 addEventListener("pagehide", () => navigator.sendBeacon(`api/leave/${viewer}`));
 addEventListener("pageshow", (event) => { if (event.persisted && current) start(current); });
 

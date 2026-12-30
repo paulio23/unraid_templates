@@ -2,6 +2,7 @@
 import glob
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -10,14 +11,15 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from typing import NamedTuple
 
 log = logging.getLogger("hdhomerun-player")
 
-SEGMENT_SECONDS = 1
-SEGMENTS_KEPT = 30
-SEGMENTS_TO_START = 3
+SECONDS_KEPT = 30
 VIEWER_TIMEOUT = 30  # seconds without a request before a viewer counts as gone
 START_TIMEOUT = 40
+KEEP_LAST = 30  # seconds that the previous channel keeps running, for viewers who want that
+AHEAD_DELAY = 2  # seconds before neighboring channels are tuned
 DEVICE_TIMEOUT = 15
 
 # https://info.hdhomerun.com/info/http_api
@@ -29,6 +31,29 @@ DEVICE_ERRORS = {
     "806": "The HDHomeRun could not tune to this channel.",
     "807": "The HDHomeRun gets no video for this channel. The signal may be too weak.",
     "811": "This channel is copy protected, so it cannot be played in a browser.",
+}
+
+
+class Settings(NamedTuple):
+    """How to convert a channel. People with the same settings share one conversion."""
+    codec: str = "h264"
+    bitrate: int = 8  # megabits per second
+    check: float = 2  # most seconds of a channel to examine before converting it
+    piece: float = 1  # seconds of video in each file that the browser loads
+    height: int | str = "auto"
+    fps: int = 60
+    effort: str = "balanced"
+    audio: int = 192  # kilobits per second
+
+
+# What the page may choose, besides codec and bitrate. The page has the same lists in index.html.
+CHOICES = {
+    "check": (0.5, 1, 2),
+    "piece": (0.5, 1, 2),
+    "height": ("auto", "full", 720, 480),
+    "fps": (60, 30),
+    "effort": ("fast", "balanced", "best"),
+    "audio": (128, 192, 320),
 }
 
 
@@ -70,26 +95,33 @@ class Encoder:
     def before_input(self):
         return ["-init_hw_device", f"vaapi=gpu:{self.device}", "-filter_hw_device", "gpu"] if self.device else []
 
-    def video(self, codec, bitrate):
+    def video(self, settings):
+        bitrate = settings.bitrate
         rate = ["-b:v", f"{bitrate}M", "-maxrate", f"{bitrate * 3 // 2}M", "-bufsize", f"{bitrate * 2}M"]
-        height = largest_height(codec, bitrate) if self.shrinks else None
-        # Interlaced channels become 60 frames a second, so that motion stays smooth.
+        height = largest_height(settings) if self.shrinks else None
+        smooth = settings.fps == 60  # interlaced channels hold 60 half pictures a second
+        fps = f"fps={settings.fps}000/1001"
         if self.device:
             scale = f",scale_vaapi=w=-2:h='min({height},ih)'" if height else ""
             quality = {"h264": ["-c:v", "h264_vaapi", "-profile:v", "high"],
-                       "h265": ["-c:v", "hevc_vaapi", "-profile:v", "main"]}[codec]
-            sei = {"h264": "identifier+timing+recovery_point", "h265": "0"}[codec]  # leaves out captions
-            return ["-vf", "format=nv12,hwupload=extra_hw_frames=16,deinterlace_vaapi=rate=field:auto=1,"
-                           f"fps=60000/1001{scale}", *quality, "-rc_mode", "VBR", "-bf", "0", "-sei", sei, *rate]
+                       "h265": ["-c:v", "hevc_vaapi", "-profile:v", "main"]}[settings.codec]
+            effort = {"fast": ["-compression_level", "7"], "balanced": [], "best": ["-compression_level", "1"]}
+            sei = {"h264": "identifier+timing+recovery_point", "h265": "0"}[settings.codec]  # leaves out captions
+            return ["-vf", "format=nv12,hwupload=extra_hw_frames=16,"
+                           f"deinterlace_vaapi=rate={'field' if smooth else 'frame'}:auto=1,{fps}{scale}",
+                    *quality, *effort[settings.effort], "-rc_mode", "VBR", "-bf", "0", "-sei", sei, *rate]
         scale = f",scale=w=-2:h='min({height},ih)'" if height else ""
-        return ["-vf", f"bwdif=mode=send_field:deint=interlaced,fps=60000/1001{scale},format=yuv420p",
-                "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-sc_threshold", "0",
+        preset = {"fast": "ultrafast", "balanced": "veryfast", "best": "faster"}[settings.effort]
+        return ["-vf", f"bwdif=mode={'send_field' if smooth else 'send_frame'}:deint=interlaced,{fps}{scale},format=yuv420p",
+                "-c:v", "libx264", "-preset", preset, "-profile:v", "high", "-sc_threshold", "0",
                 "-a53cc", "0", *rate]
 
 
-def largest_height(codec, bitrate):
-    """With little bandwidth, a smaller picture looks better than a full size one full of blocks."""
-    worth = bitrate * 1.5 if codec == "h265" else bitrate
+def largest_height(settings):
+    if settings.height != "auto":
+        return None if settings.height == "full" else settings.height
+    # With little bandwidth, a smaller picture looks better than a full size one full of blocks.
+    worth = settings.bitrate * 1.5 if settings.codec == "h265" else settings.bitrate
     return 480 if worth < 2 else 720 if worth < 5 else None
 
 
@@ -102,9 +134,10 @@ def container_options(codec, folder):
 
 
 def works(encoder, codec, bitrate):
+    settings = Settings(codec, bitrate)
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", *encoder.before_input,
                "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30000/1001,setfield=tff",
-               "-t", "0.5", *encoder.video(codec, bitrate), "-f", "null", "-"]
+               "-t", "0.5", *encoder.video(settings), "-f", "null", "-"]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     except subprocess.TimeoutExpired:
@@ -130,44 +163,51 @@ def find_encoder(use_gpu=True):
 
 
 class Stream:
-    """One channel being converted, shared by everyone who watches it with the same codec and bitrate."""
+    """One channel being converted, shared by everyone who watches it with the same settings."""
 
-    def __init__(self, channel, codec, bitrate, encoder, work_dir):
+    def __init__(self, channel, settings, encoder, work_dir, free_a_tuner):
         self.channel = channel
-        self.codec = codec
-        self.bitrate = bitrate
+        self.settings = settings
+        self.free_a_tuner = free_a_tuner
         self.error = None
         self.stopped = False
         self.process = None
         self.lock = threading.Lock()
         self.started = time.monotonic()
         self.viewers = {}  # viewer id -> time of the last request
+        self.spare_for = {}  # viewer id -> until when to keep this running in case they choose it
         self.folder = tempfile.mkdtemp(dir=work_dir)
         self.command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", *encoder.before_input,
-            "-fflags", "+genpts+discardcorrupt", "-probesize", "4M", "-analyzeduration", "2M",
+            "-fflags", "+genpts+discardcorrupt", "-probesize", "4M",
+            "-analyzeduration", str(int(settings.check * 1_000_000)),
             "-f", "mpegts", "-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
-            *encoder.video(codec, bitrate), "-g", str(60 * SEGMENT_SECONDS),
-            "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000", "-af", "aresample=async=1000",
-            "-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_list_size", str(SEGMENTS_KEPT),
+            *encoder.video(settings), "-g", str(int(settings.fps * settings.piece)),
+            "-c:a", "aac", "-b:a", f"{settings.audio}k", "-ac", "2", "-ar", "48000", "-af", "aresample=async=1000",
+            "-f", "hls", "-hls_time", str(settings.piece),
+            "-hls_list_size", str(int(SECONDS_KEPT / settings.piece)),
             "-hls_delete_threshold", "5", "-hls_flags", "delete_segments+independent_segments",
-            *container_options(codec, self.folder), os.path.join(self.folder, "index.m3u8"),
+            *container_options(settings.codec, self.folder), os.path.join(self.folder, "index.m3u8"),
         ]
+
+    def start(self):
+        """Call this once the viewers are filled in, because they decide what happens if no tuner is free."""
         threading.Thread(target=self.run, daemon=True).start()
 
     @property
-    def ready(self):
+    def seconds(self):
+        """How much video is there to play."""
         try:
             with open(os.path.join(self.folder, "index.m3u8")) as playlist:
-                return playlist.read().count("#EXTINF") >= SEGMENTS_TO_START
+                return playlist.read().count("#EXTINF") * self.settings.piece
         except OSError:
-            return False
+            return 0
 
-    @property
-    def state(self):
+    def state(self, start):
+        """start: the seconds of video that this viewer wants before playing."""
         if self.error:
             return "error"
-        return "ready" if self.ready else "starting"
+        return "ready" if self.seconds >= start else "starting"
 
     def run(self):
         try:
@@ -189,15 +229,17 @@ class Stream:
             log.info("Channel %s stopped", self.channel["number"])
 
     def open_channel(self):
-        for attempt in range(3):
+        for attempt in range(10):
             try:
                 return urllib.request.urlopen(self.channel["url"], timeout=DEVICE_TIMEOUT)
             except urllib.error.HTTPError as err:
                 code = (err.headers.get("X-HDHomeRun-Error") or "").split(" ")[0]
                 err.close()
                 # A tuner takes a moment to become free after changing the channel.
-                if code == "805" and attempt < 2 and not self.stopped:
-                    time.sleep(1)
+                if code == "805" and self.viewers and attempt < 9 and not self.stopped:
+                    if attempt in (0, 5):
+                        self.free_a_tuner()
+                    time.sleep(0.25)
                     continue
                 log.warning("Channel %s: HTTP %s, HDHomeRun error %s", self.channel["number"], err.code, code or "none")
                 raise TvError(DEVICE_ERRORS.get(code, "The HDHomeRun could not open this channel."))
@@ -206,7 +248,8 @@ class Stream:
         with self.lock:
             if self.stopped:
                 return
-            log.info("Channel %s started (%s, %s Mbps)", self.channel["number"], self.codec, self.bitrate)
+            log.info("Channel %s started (%s)", self.channel["number"],
+                     ", ".join(f"{k} {v}" for k, v in self.settings._asdict().items()))
             self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         threading.Thread(target=self.log_errors, daemon=True).start()
         try:
@@ -240,30 +283,80 @@ class Stream:
 
 
 class Tv:
-    """Keeps track of who watches what, and stops channels that nobody watches."""
+    """Keeps track of who watches what, and stops channels that nobody needs."""
 
     def __init__(self, encoder, work_dir):
         self.encoder = encoder
         self.work_dir = work_dir
-        self.streams = {}  # (channel number, codec, bitrate) -> Stream
+        self.streams = {}  # (channel number, settings) -> Stream
         self.lock = threading.Lock()
 
-    def watch(self, viewer, channel, codec, bitrate):
+    def watch(self, viewer, channel, settings, keep_last=False, neighbors=()):
+        """keep_last: leave the previous channel running for a while. neighbors: channels to tune ahead."""
+        key = (channel["number"], settings)
+        ahead = [(c["number"], settings) for c in neighbors]
+        now = time.monotonic()
         with self.lock:
-            key = (channel["number"], codec, bitrate)
-            self._remove(viewer, keep=key)
+            for other, stream in self.streams.items():
+                watched = stream.viewers.pop(viewer, None) is not None
+                stream.spare_for.pop(viewer, None)
+                if other in ahead:
+                    stream.spare_for[viewer] = math.inf
+                elif watched and keep_last and other[0] != channel["number"]:
+                    stream.spare_for[viewer] = now + KEEP_LAST
             stream = self.streams.get(key)
-            if not stream or stream.error or stream.stopped:
-                stream = self.streams[key] = Stream(channel, codec, bitrate, self.encoder, self.work_dir)
-            stream.viewers[viewer] = time.monotonic()
+            new = not stream or stream.error or stream.stopped
+            if new:
+                stream = self._add(channel, settings)
+            stream.viewers[viewer] = now
+            stream.spare_for.pop(viewer, None)
+            if new:
+                stream.start()
+            self._stop_unneeded()
+        if neighbors:
+            # Later, so that the chosen channel comes first and quick changes do not tune everything.
+            timer = threading.Timer(AHEAD_DELAY, self._tune_ahead, (viewer, key, neighbors))
+            timer.daemon = True
+            timer.start()
+
+    def _add(self, channel, settings):
+        stream = Stream(channel, settings, self.encoder, self.work_dir, self.free_a_tuner)
+        self.streams[channel["number"], settings] = stream
+        return stream
+
+    def _tune_ahead(self, viewer, key, neighbors):
+        with self.lock:
+            if key not in self.streams or viewer not in self.streams[key].viewers:
+                return
+            for channel in neighbors:
+                stream = self.streams.get((channel["number"], key[1]))
+                if stream:
+                    stream.spare_for[viewer] = math.inf
+                else:
+                    stream = self._add(channel, key[1])
+                    stream.spare_for[viewer] = math.inf
+                    stream.start()
+
+    def free_a_tuner(self):
+        """Give up a channel that nobody watches, for one that somebody chose."""
+        with self.lock:
+            spare = [key for key, stream in self.streams.items() if not stream.viewers]
+            if spare:
+                self.streams.pop(spare[0]).stop()
 
     def leave(self, viewer):
         with self.lock:
-            self._remove(viewer)
+            self._forget(viewer)
+            self._stop_unneeded()
 
-    def _remove(self, viewer, keep=None):
+    def _forget(self, viewer):
+        for stream in self.streams.values():
+            stream.viewers.pop(viewer, None)
+            stream.spare_for.pop(viewer, None)
+
+    def _stop_unneeded(self):
         for key, stream in list(self.streams.items()):
-            if key != keep and stream.viewers.pop(viewer, None) is not None and not stream.viewers:
+            if not stream.viewers and (stream.error or not stream.spare_for):
                 del self.streams[key]
                 stream.stop()
 
@@ -281,11 +374,13 @@ class Tv:
         with self.lock:
             gone = [v for s in self.streams.values() for v, seen in s.viewers.items() if now - seen > VIEWER_TIMEOUT]
             for viewer in gone:
-                self._remove(viewer)
+                self._forget(viewer)
             for stream in self.streams.values():
-                if not stream.error and now - stream.started > START_TIMEOUT and not stream.ready:
+                stream.spare_for = {v: until for v, until in stream.spare_for.items() if until > now}
+                if not stream.error and now - stream.started > START_TIMEOUT and not stream.seconds:
                     stream.error = "No picture from this channel. The signal may be too weak."
                     stream.stop()
+            self._stop_unneeded()
 
     def stop_all(self):
         with self.lock:

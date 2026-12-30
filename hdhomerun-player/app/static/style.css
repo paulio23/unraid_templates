@@ -51,12 +51,26 @@ select { margin-left: 4px; padding: 6px 8px; border: 1px solid var(--line); bord
 #codec { width: 6em; } /* not as wide as its longest choice */
 #stop { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
 
+#advanced { flex: none; max-height: 45dvh; overflow: auto; padding: 0 20px; border-top: 1px solid var(--line); }
+#advanced[open] { padding-bottom: 16px; }
+#advanced summary { padding: 10px 0; cursor: pointer; font-size: 14px; }
+#advanced h3 { margin: 14px 0 8px; font-size: 15px; }
+#advanced p { margin: 0; color: var(--muted); }
+#advanced label { display: inline-block; width: 270px; margin: 0 20px 12px 0; vertical-align: top; font-size: 14px; }
+#advanced select { display: block; width: 100%; margin: 4px 0; }
+#advanced small { display: block; color: var(--muted); }
+#advanced .check input { width: 17px; height: 17px; margin: 0 4px 0 0; vertical-align: -3px; accent-color: var(--accent); }
+#advanced p + h3 { margin-top: 18px; }
+#reset { display: block; padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+
 @media (max-width: 800px) {
   body { display: block; height: auto; }
   main { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--line); }
   #screen { flex: none; aspect-ratio: 16 / 9; max-height: 70dvh; }
   #bar { min-height: 0; padding: 8px 16px; display: grid; grid-template-columns: 1fr auto; }
   #title:empty { display: none; }
+  #advanced { padding: 0 16px; }
+  #advanced label { display: block; width: auto; margin-right: 0; }
   #quality { grid-column: 1 / -1; grid-row: 2; margin: 0; }
   select { font-size: 16px; } /* smaller text makes iPhones zoom in */
   aside { border: 0; min-height: 100dvh; }

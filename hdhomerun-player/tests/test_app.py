@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -165,7 +166,7 @@ def test_changing_quality_while_watching(client, device):
 def test_h265_is_packaged_for_browsers(client, tmp_path, monkeypatch):
     """Encodes on the CPU, because tests have no graphics. Only the packaging is the real one."""
     monkeypatch.setattr(server.player.encoder, "codecs", ("h264", "h265"))
-    monkeypatch.setattr(server.player.encoder, "video", lambda codec, bitrate: [
+    monkeypatch.setattr(server.player.encoder, "video", lambda settings: [
         "-pix_fmt", "yuv420p", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error"])
     watch(client, ANNA, "5.1", codec="h265")
     assert settled(client, ANNA)["state"] == "ready"
@@ -175,7 +176,8 @@ def test_h265_is_packaged_for_browsers(client, tmp_path, monkeypatch):
     assert (video["codec_name"], video["codec_tag_string"], audio["codec_name"]) == ("hevc", "hvc1", "aac")
 
 
-@pytest.mark.parametrize("quality", [{"codec": "h265"}, {"codec": "x"}, {"bitrate": 3}, {"bitrate": "8"}])
+@pytest.mark.parametrize("quality", [{"codec": "h265"}, {"codec": "x"}, {"bitrate": 3}, {"bitrate": "8"},
+                                     {"check": 0}, {"height": "720"}, {"effort": "slow"}])
 def test_unavailable_quality_is_refused(client, quality):
     assert client.post("/api/watch", json={"viewer": ANNA, "channel": "5.1", **quality}).status_code == 400
 
@@ -190,5 +192,110 @@ def test_uses_what_the_graphics_can_do(monkeypatch, failing, codecs, shrinks):
     monkeypatch.setattr(tv, "works", lambda encoder, codec, bitrate: (codec, bitrate) not in failing)
     encoder = tv.find_encoder()
     assert (encoder.device, encoder.codecs, encoder.shrinks) == ("/dev/dri/renderD128", codecs, shrinks)
-    assert ("scale_vaapi" in " ".join(encoder.video("h264", 2))) == shrinks
-    assert "scale_vaapi" not in " ".join(encoder.video("h264", 8))
+    assert ("scale_vaapi" in " ".join(encoder.video(tv.Settings(bitrate=2)))) == shrinks
+    assert "scale_vaapi" not in " ".join(encoder.video(tv.Settings()))
+
+
+@pytest.mark.parametrize("channel, settings, size, frames", [
+    ("2.1", {"height": 480, "fps": 30, "effort": "fast", "audio": 128, "piece": 2}, (854, 480), 60),
+    ("4.1", {"height": "full", "bitrate": 2, "effort": "best", "audio": 320, "piece": 0.5, "check": 0.5}, (1280, 720), 30),
+])
+def test_advanced_settings(client, tmp_path, channel, settings, size, frames):
+    watch(client, ANNA, channel, **settings)
+    wait_for(lambda: client.get(f"/api/state/{ANNA}?start=3").json["state"] == "ready")
+    video, audio = streams_in_segment(client, client.get(f"/stream/{ANNA}/index.m3u8").text, tmp_path)
+    assert (video["width"], video["height"], audio["codec_name"]) == (*size, "aac")
+    assert abs(int(video["nb_read_frames"]) - frames) <= 1
+
+
+def test_each_viewer_decides_when_to_start(client):
+    watch(client, ANNA, "5.1", piece=0.5)
+    states = lambda: [client.get(f"/api/state/{ANNA}?start={s}").json["state"] for s in (0.5, 3)]
+    assert wait_for(lambda: (now := states()) != ["starting", "starting"] and now) == ["ready", "starting"]
+
+
+def test_page_offers_what_the_server_accepts():
+    page = open(os.path.join(os.path.dirname(tv.__file__), "static", "index.html")).read()
+    for name, choices in tv.CHOICES.items():
+        menu = re.search(rf'<select name="{name}">(.*?)</select>', page, re.S)[1]
+        assert set(re.findall(r'value="(.*?)"', menu)) == {str(c) for c in choices}
+        assert re.search(r'value="(.*?)" selected', menu)[1] == str(tv.Settings._field_defaults[name])
+
+
+@pytest.mark.parametrize("settings, options", [
+    ({}, "deinterlace_vaapi=rate=field:auto=1,fps=60000/1001 -c:v h264_vaapi"),
+    ({"fps": 30, "height": 480}, "rate=frame:auto=1,fps=30000/1001,scale_vaapi=w=-2:h='min(480,ih)' -c:v"),
+    ({"codec": "h265", "effort": "best"}, "-c:v hevc_vaapi -profile:v main -compression_level 1"),
+])
+def test_graphics_options(settings, options):
+    assert options in " ".join(tv.Encoder("/dev/dri/renderD128").video(tv.Settings(**settings)))
+
+
+def running():
+    return sorted(number for number, _ in server.player.streams)
+
+
+def test_last_channel_keeps_running_if_wanted(client, device, monkeypatch):
+    watch(client, ANNA, "5.1", keep=True)
+    assert settled(client, ANNA)["state"] == "ready"
+    watch(client, ANNA, "4.1", keep=True)
+    assert settled(client, ANNA)["state"] == "ready"
+    assert running() == ["4.1", "5.1"] and device.tuners._value == 0
+    watch(client, ANNA, "5.1", keep=True)
+    assert client.get(f"/api/state/{ANNA}").json["state"] == "ready"  # at once
+    real = time.monotonic
+    monkeypatch.setattr(tv.time, "monotonic", lambda: real() + tv.KEEP_LAST + 1)
+    client.get(f"/api/state/{ANNA}")
+    server.player.clean_up()
+    assert running() == ["5.1"]
+
+
+def test_neighbors_are_tuned_ahead_if_wanted(client, device, monkeypatch):
+    monkeypatch.setattr(tv, "AHEAD_DELAY", 0.1)
+    watch(client, ANNA, "2.1", ahead=True)
+    wait_for(lambda: running() == ["2.1", "4.1"])
+    wait_for(lambda: server.player.streams["4.1", tv.Settings()].seconds >= 3)
+    watch(client, ANNA, "4.1", ahead=False)
+    assert client.get(f"/api/state/{ANNA}").json["state"] == "ready"  # at once
+    assert running() == ["4.1"]
+    client.post(f"/api/leave/{ANNA}")
+    wait_for(lambda: device.tuners._value == 2)
+
+
+def test_chosen_channel_takes_the_tuner_of_a_spare_one(client):
+    watch(client, ANNA, "4.1", keep=True)
+    assert settled(client, ANNA)["state"] == "ready"
+    watch(client, ANNA, "2.1", keep=True)
+    assert settled(client, ANNA)["state"] == "ready"
+    watch(client, BEN, "5.1")
+    assert settled(client, BEN)["state"] == "ready"
+    assert running() == ["2.1", "5.1"]
+
+
+def test_leaving_stops_spare_channels(client, device):
+    watch(client, ANNA, "5.1", keep=True)
+    watch(client, ANNA, "4.1", keep=True)
+    client.post(f"/api/leave/{ANNA}")
+    assert running() == []
+    wait_for(lambda: device.tuners._value == 2)
+
+
+def test_spare_channel_does_not_push_out_a_watched_one(client, monkeypatch):
+    monkeypatch.setattr(tv, "AHEAD_DELAY", 0.1)
+    watch(client, BEN, "5.1")
+    watch(client, ANNA, "2.1", ahead=True)
+    assert settled(client, ANNA)["state"] == settled(client, BEN)["state"] == "ready"
+    time.sleep(1)
+    server.player.clean_up()
+    assert running() == ["2.1", "5.1"]
+
+
+def test_viewer_is_known_before_tuning(client, monkeypatch):
+    """Otherwise a quick "all tuners in use" is taken for a spare channel's, and no tuner is freed."""
+    known = []
+    run = tv.Stream.run
+    monkeypatch.setattr(tv.Stream, "run", lambda self: (known.append(bool(self.viewers)), run(self)))
+    for channel in ("5.1", "4.1", "5.1"):
+        watch(client, ANNA, channel)
+    wait_for(lambda: len(known) == 3)
+    assert known == [True] * 3
