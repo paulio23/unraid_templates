@@ -83,7 +83,7 @@ def state(viewer):
     stream = player.find(viewer)
     if not stream:
         return jsonify(state="gone")
-    return jsonify(state=stream.state(request.args.get("start", 3, float)), error=stream.error)
+    return jsonify(state=stream.state(request.args.get("start", 1, float)), error=stream.error)
 
 
 @app.post("/api/leave/<viewer>")

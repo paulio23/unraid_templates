@@ -64,7 +64,7 @@ The menus next to the picture apply to the device you use, which remembers them.
 
 The box under the picture also applies to the device you use. It shows how long the last channel took to start, so you can see what a setting does.
 
-- **Quicker channel changes:** choose less video under **Start after**, shorter **video pieces**, and less time to **examine the channel**. With a simulated tuner, the defaults took 3.1 to 3.3 seconds and the lowest values 0.6 to 0.7 seconds. A real tuner also needs time to lock on to the signal. If playing stutters or a channel has no sound, go back up.
+- **Quicker channel changes:** choose less video under **Start after**, shorter **video pieces**, and less time to **examine the channel**. With a simulated tuner, the defaults took 1.2 to 1.5 seconds and the lowest values 0.7 to 0.8 seconds. A real tuner also needs time to lock on to the signal. If playing stutters or a channel has no sound, go back up.
 - **Keep the last channel running** and **Tune the next and previous channel ahead** use extra tuners and are off by default. A channel that someone chooses on the page takes a tuner back from them if all are in use. Other apps, such as a recorder, cannot take one back.
 - **Picture and sound:** picture size, pictures per second, encoder effort and sound quality.
 
