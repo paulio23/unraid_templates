@@ -48,7 +48,7 @@ def watch(client, viewer, channel, **quality):
 
 def settled(client, viewer):
     def check():
-        reply = client.get(f"/api/state/{viewer}").json
+        reply = client.get(f"/api/state/{viewer}?start=3").json  # enough to look at a whole piece
         return reply if reply["state"] != "starting" else None
     return wait_for(check)
 
