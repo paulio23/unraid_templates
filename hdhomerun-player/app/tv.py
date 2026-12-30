@@ -189,6 +189,9 @@ class Stream:
             "-hls_delete_threshold", "5", "-hls_flags", "delete_segments+independent_segments",
             *container_options(settings.codec, self.folder), os.path.join(self.folder, "index.m3u8"),
         ]
+
+    def start(self):
+        """Call this once the viewers are filled in, because they decide what happens if no tuner is free."""
         threading.Thread(target=self.run, daemon=True).start()
 
     @property
@@ -302,10 +305,13 @@ class Tv:
                 elif watched and keep_last and other[0] != channel["number"]:
                     stream.spare_for[viewer] = now + KEEP_LAST
             stream = self.streams.get(key)
-            if not stream or stream.error or stream.stopped:
-                stream = self._start(channel, settings)
+            new = not stream or stream.error or stream.stopped
+            if new:
+                stream = self._add(channel, settings)
             stream.viewers[viewer] = now
             stream.spare_for.pop(viewer, None)
+            if new:
+                stream.start()
             self._stop_unneeded()
         if neighbors:
             # Later, so that the chosen channel comes first and quick changes do not tune everything.
@@ -313,7 +319,7 @@ class Tv:
             timer.daemon = True
             timer.start()
 
-    def _start(self, channel, settings):
+    def _add(self, channel, settings):
         stream = Stream(channel, settings, self.encoder, self.work_dir, self.free_a_tuner)
         self.streams[channel["number"], settings] = stream
         return stream
@@ -323,8 +329,13 @@ class Tv:
             if key not in self.streams or viewer not in self.streams[key].viewers:
                 return
             for channel in neighbors:
-                stream = self.streams.get((channel["number"], key[1])) or self._start(channel, key[1])
-                stream.spare_for[viewer] = math.inf
+                stream = self.streams.get((channel["number"], key[1]))
+                if stream:
+                    stream.spare_for[viewer] = math.inf
+                else:
+                    stream = self._add(channel, key[1])
+                    stream.spare_for[viewer] = math.inf
+                    stream.start()
 
     def free_a_tuner(self):
         """Give up a channel that nobody watches, for one that somebody chose."""

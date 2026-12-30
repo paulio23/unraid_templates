@@ -288,3 +288,14 @@ def test_spare_channel_does_not_push_out_a_watched_one(client, monkeypatch):
     time.sleep(1)
     server.player.clean_up()
     assert running() == ["2.1", "5.1"]
+
+
+def test_viewer_is_known_before_tuning(client, monkeypatch):
+    """Otherwise a quick "all tuners in use" is taken for a spare channel's, and no tuner is freed."""
+    known = []
+    run = tv.Stream.run
+    monkeypatch.setattr(tv.Stream, "run", lambda self: (known.append(bool(self.viewers)), run(self)))
+    for channel in ("5.1", "4.1", "5.1"):
+        watch(client, ANNA, channel)
+    wait_for(lambda: len(known) == 3)
+    assert known == [True] * 3
