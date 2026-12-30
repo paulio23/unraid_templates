@@ -26,6 +26,7 @@ The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this 
 | `VIDEO_BITRATE` | `8` | Bandwidth in megabits per second for devices that have not chosen one on the page |
 | `USE_GPU` | `yes` | `no` always converts on the CPU |
 | `TZ` | `America/New_York` | Timezone for the log |
+| Path `/config` in the container | `/mnt/user/appdata/hdhomerun-player` | Folder with the channel names file |
 | `PUID` / `PGID` | `99` / `100` | User and group that the player runs as |
 | Extra Parameters | `--shm-size=1g --memory=3g` | Memory limits (Advanced View). `--shm-size` is the most that video may use. Docker's own limit of 64 MB is only enough for one channel at 8 Mbps. `--memory` is the most that the whole container may use, video included. Two channels at 20 Mbps, converted on the CPU, used 640 MB in a test. |
 
@@ -34,9 +35,23 @@ The image `ghcr.io/paulio23/hdhomerun-player:latest` is published whenever this 
 - TV channels are usually MPEG-2, which most browsers cannot play. FFmpeg converts them to H.264 or H.265 with stereo AAC sound while you watch. Interlaced channels become 60 frames a second.
 - At the start, the container tries each graphics device with a short conversion and uses the first that works, so an Nvidia card next to the Intel one does no harm. Without a working one it uses the CPU, and says so on the page and in the log. The Nvidia card itself is not used.
 - Everyone who watches the same channel with the same codec, bandwidth and advanced settings shares one tuner. A different choice takes another tuner. The tuner is released when the last one stops, or 30 seconds after their browser goes away.
-- Video stays in memory (`/dev/shm`). Only about the last 30 seconds of each channel are kept, and they are deleted when it stops. Nothing is written to the Docker image or a disk, apart from short text lines in the container log.
+- Video stays in memory (`/dev/shm`). Only about the last 30 seconds of each channel are kept, and they are deleted when it stops. Nothing is written to the Docker image or a disk, apart from the small channel names file and short text lines in the container log.
 - Copy protected and ATSC 3.0 channels are left out of the list.
 - Closed captions are not shown, and only the first sound track is played.
+
+## Channel names
+
+The names in the channel list come from `/mnt/user/appdata/hdhomerun-player/channels.conf`, which the container creates when it starts. Each line is a channel number and the name to show:
+
+```
+3.1 = CBS (WFSB)
+```
+
+Save the file and reload the page to see a change. A channel without a line keeps the name that the HDHomeRun gives it. The container log mentions lines that it cannot read.
+
+The file comes filled in for West Hartford, Connecticut. **Anywhere else, replace its lines**, because the same numbers belong to other stations there. An update of the container never changes your file. To get the newest prefilled one, delete yours and restart the container.
+
+If you installed the player before it had this file, check that the container has the **Channel names folder** setting. If not, edit the container and select **Add another Path, Port, Variable, Label or Device**: type *Path*, container path `/config`, host path `/mnt/user/appdata/hdhomerun-player`. Until then the prefilled names are used, and cannot be changed.
 
 ## Codec and bandwidth
 

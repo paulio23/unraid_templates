@@ -10,11 +10,13 @@ import time
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
+import names
 import tv
 
 HOST = re.sub(r"^https?://|/+$", "", os.environ.get("HDHOMERUN_HOST", "").strip())
 PORT = int(os.environ.get("PORT", "8080"))
 WORK_DIR = os.environ.get("WORK_DIR", "/dev/shm/streams")
+NAMES_FILE = os.path.join(os.environ.get("CONFIG_DIR", "/config"), "channels.conf")
 VIEWER = re.compile(r"[0-9a-f]{32}")
 BITRATES = [1, 2, 4, 8, 12, 20]  # megabits per second
 KINDS = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".m4s": "video/iso.segment", ".mp4": "video/mp4"}
@@ -50,7 +52,9 @@ def health():
 
 @app.get("/api/channels")
 def channels():
-    listed = [{k: c[k] for k in ("number", "name", "hd")} for c in tv.read_lineup(HOST)]
+    chosen = names.read(NAMES_FILE)
+    listed = [{"number": c["number"], "name": chosen.get(c["number"]) or c["name"], "hd": c["hd"]}
+              for c in tv.read_lineup(HOST)]
     return jsonify(channels=listed, gpu=bool(player.encoder.device), codecs=player.encoder.codecs,
                    bitrates=sorted({*BITRATES, default_bitrate}), bitrate=default_bitrate)
 
@@ -118,6 +122,7 @@ def main():
             raise ValueError
     except ValueError:
         sys.exit("VIDEO_BITRATE must be a whole number from 1 to 50.")
+    names.create(NAMES_FILE)
     shutil.rmtree(WORK_DIR, ignore_errors=True)
     os.makedirs(WORK_DIR, exist_ok=True)
     player.encoder = tv.find_encoder(os.environ.get("USE_GPU", "yes").lower() not in ("no", "false", "0"))
