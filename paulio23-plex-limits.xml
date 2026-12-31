@@ -3,7 +3,7 @@
   <Name>plex-limits</Name>
   <Overview>Screen Time for Plex (via Tautulli) — per-user viewing limits with a configurable schedule.</Overview>
   <Category>Tools:</Category>
-  <GitHub>https://github.com/paulio23/plex-limits</GitHub>
+  <GitHub>https://github.com/paulio23/unraid_templates/tree/main/plex-limits</GitHub>
   <Registry>https://registry.hub.docker.com/</Registry>
   <Repository>ghcr.io/paulio23/plex-limits:latest</Repository>
   <BindTime>false</BindTime>
