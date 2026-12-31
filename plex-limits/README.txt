@@ -10,7 +10,7 @@ Set WEB_PASSWORD in the container settings, or anyone on your network can change
 
 The page edits config.yml and keeps your comments. allowed_hours and the messages can only be changed in the file itself.
 
-Already running an older version? Unraid does not add new settings to an existing container. Edit the container and add a Port (container port 8080, host port 8680) and a Variable (key WEB_PASSWORD), and in the advanced view set WebUI to http://[IP]:[PORT:8080]/
+Already running an older version? Unraid does not add new settings to an existing container. Edit the container and add a Port (container port 8080, host port 8680) and three Variables (keys TAUTULLI_URL, TAUTULLI_APIKEY and WEB_PASSWORD), and in the advanced view set WebUI to http://[IP]:[PORT:8080]/
 
 How it works (only used on Unraid that has Tautulli and Plex with Plex Pass)
 
@@ -21,10 +21,11 @@ The config supports daily_minutes, an optional weekend_minutes, and an optional 
 
 To set it up
 
-Copy config.example.yml to config.yml and add your Tautulli URL and API key (Settings → Web Interface).
+Set TAUTULLI_URL (for example http://192.168.1.10:8181) and TAUTULLI_APIKEY (Tautulli: Settings → Web Interface) in the container settings. A tautulli: section in config.yml still works, but the container settings win.
+Start the container and set the limits on the web page. config.yml is created if it is missing. To write it yourself, start from config.example.yml.
 Run python screentime.py --list-users to see user IDs and which are managed (restricted). Use a user ID, username or friendly name as the key under users:.
 Run it with --dry-run first to see what it would stop.
-For Docker, which suits your Unraid box, use the included Dockerfile and docker-compose.yml. Mount a config folder (so edits reload) and a data folder, and set db_path: /data/usage.db.
+For Docker, which suits your Unraid box, use the included Dockerfile and docker-compose.yml. Mount a config folder (so edits reload) and a data folder.
 
 Caveats
 

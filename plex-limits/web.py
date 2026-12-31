@@ -47,7 +47,7 @@ def edit_config(path, change):
     editor.preserve_quotes = True
     editor.width = 100_000  # do not fold long messages
     with open(path, encoding="utf-8") as file:
-        config = editor.load(file)
+        config = editor.load(file) or CommentedMap()
     if not config.get("users"):
         config["users"] = CommentedMap()
     change(config["users"])

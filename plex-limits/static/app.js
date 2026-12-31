@@ -131,7 +131,7 @@ function render(data) {
       }
     }
   }
-  problem(data.connected ? "" : "Tautulli is not responding, so limits are not being enforced. Check its address and API key in config.yml.");
+  problem(data.connected ? "" : "Tautulli is not responding, so limits are not being enforced. Check its address and API key in the container settings.");
   $("dryrun").hidden = !data.dry_run;
   const checked = data.last_poll
     ? `Last checked at ${new Date(data.last_poll * 1000).toLocaleTimeString()}. ` : "";

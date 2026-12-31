@@ -64,6 +64,8 @@ def stream(uid, state="playing"):
 
 class Setup:
     def __init__(self, folder, monkeypatch, password="", config=CONFIG):
+        for name in ("TAUTULLI_URL", "TAUTULLI_APIKEY", "DB_PATH"):
+            monkeypatch.delenv(name, raising=False)
         monkeypatch.setattr(web, "Tautulli", FakeTautulli)
         monkeypatch.setattr(web, "FAILED_LOGIN_DELAY", 0)
         self.path = folder / "config.yml"
@@ -231,3 +233,27 @@ def test_status_log_finds_users_configured_by_username(app, caplog):
     with caplog.at_level("INFO"):
         app.tick(dt=600)
     assert "STATUS Kid One: 10/90 min used, 80 left [playing]" in caplog.text
+
+
+def test_environment_wins_over_the_file(app, monkeypatch):
+    def tautulli():
+        return screentime.load_config(app.path)["tautulli"]
+    assert tautulli() == {"url": "http://tautulli:8181", "apikey": "secret-key"}
+    monkeypatch.setenv("TAUTULLI_URL", "")  # how Unraid passes an empty field
+    monkeypatch.setenv("TAUTULLI_APIKEY", " from-env ")
+    assert tautulli() == {"url": "http://tautulli:8181", "apikey": "from-env"}
+    monkeypatch.setenv("TAUTULLI_URL", "10.0.0.5:8181")
+    assert tautulli()["url"] == "http://10.0.0.5:8181"
+    app.save(2, daily=45)
+    assert "from-env" not in app.path.read_text()
+
+
+def test_missing_config_is_created_and_usable(app):
+    app.path.unlink()
+    screentime.create_config(str(app.path))
+    assert app.save(2, daily=45).status_code == 200
+    assert app.rules() == {2: {"enabled": True, "daily_minutes": 45}}
+    before = app.path.read_text()
+    assert before.startswith("# Limits set on the web page")
+    screentime.create_config(str(app.path))
+    assert app.path.read_text() == before

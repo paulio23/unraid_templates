@@ -27,6 +27,11 @@ log = logging.getLogger("plex-limits")
 DEFAULT_MESSAGE = "Screen time is up for today. Come back tomorrow!"
 CURFEW_MESSAGE = "Plex is closed right now. Come back during your allowed hours."
 HISTORY_SYNC_SECONDS = 300  # how often every user's time is reconciled with the history
+NEW_CONFIG = """\
+# Limits set on the web page are saved here. All options are explained in
+# https://github.com/paulio23/unraid_templates/blob/main/plex-limits/config/config.example.yml
+users: {}
+"""
 COUNTED_STATES = {"playing", "buffering"}  # paused time does not count
 
 
@@ -84,9 +89,29 @@ class Ledger:
         ).fetchall()
 
 
+def create_config(path):
+    """Start with a file without limits if there is none yet."""
+    if os.path.exists(path):
+        return
+    with open(path, "w") as f:
+        f.write(NEW_CONFIG)
+    if os.geteuid() == 0:  # same owner as the folder, so it can be edited over the network share
+        folder = os.stat(os.path.dirname(os.path.abspath(path)))
+        os.chown(path, folder.st_uid, folder.st_gid)
+    log.warning("%s did not exist, created it without any limits", path)
+
+
 def load_config(path):
+    """Read config.yml. TAUTULLI_URL and TAUTULLI_APIKEY from the environment win over the file."""
     with open(path) as f:
         cfg = yaml.safe_load(f) or {}
+    tautulli = cfg.get("tautulli") or {}
+    url = (os.environ.get("TAUTULLI_URL") or "").strip() or tautulli.get("url") or ""
+    if url and "://" not in url:
+        url = "http://" + url
+    apikey = (os.environ.get("TAUTULLI_APIKEY") or "").strip() or tautulli.get("apikey") or ""
+    cfg["tautulli"] = {"url": url, "apikey": apikey}
+    cfg["db_path"] = cfg.get("db_path") or os.environ.get("DB_PATH") or "usage.db"
     cfg["_users"] = {str(k).lower(): (v or {}) for k, v in (cfg.get("users") or {}).items()}
     return cfg
 
@@ -277,10 +302,13 @@ class Limiter:
 
 
 def run(args):
+    create_config(args.config)
     mtime = os.path.getmtime(args.config)
     cfg = load_config(args.config)
+    if not all(cfg["tautulli"].values()):
+        sys.exit("Not starting: set TAUTULLI_URL and TAUTULLI_APIKEY in the container settings.")
     tautulli = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["apikey"])
-    db_path = cfg.get("db_path", "usage.db")
+    db_path = cfg["db_path"]
     limiter = Limiter(tautulli, Ledger(db_path), dry_run=args.dry_run)
     wake = threading.Event()  # set by the web page, so a change applies at once
     import web  # here, because the command line options work without it
@@ -359,7 +387,7 @@ def list_users(args):
 def show_usage(args):
     cfg = load_config(args.config)
     day = datetime.now(timezone(cfg)).strftime("%Y-%m-%d")
-    for uid, secs in Ledger(cfg.get("db_path", "usage.db")).today(day):
+    for uid, secs in Ledger(cfg["db_path"]).today(day):
         print(f"{uid}: {secs / 60:.1f} min today")
 
 

@@ -26,7 +26,7 @@ jobs:
       - name: Check that the container starts
         run: |
           docker run -d --name app -p 8080:8080 \
-            -v "$PWD/plex-limits/config/config.example.yml:/config/config.yml:ro" "$IMAGE:latest"
+            -e TAUTULLI_URL=http://localhost:8181 -e TAUTULLI_APIKEY=test "$IMAGE:latest"
           curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/healthz
       - name: Publish
         if: github.ref == 'refs/heads/main'

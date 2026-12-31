@@ -1,11 +1,13 @@
-tautulli:
-  url: http://192.168.1.10:8181      # Tautulli base URL (include HTTP root if you set one)
-  apikey: YOUR_TAUTULLI_API_KEY      # Tautulli > Settings > Web Interface > API key
+# In Docker, set TAUTULLI_URL and TAUTULLI_APIKEY in the container settings instead.
+# They win over what is here.
+# tautulli:
+#   url: http://192.168.1.10:8181    # Tautulli base URL (include HTTP root if you set one)
+#   apikey: YOUR_TAUTULLI_API_KEY    # Tautulli > Settings > Web Interface > API key
 
 poll_seconds: 15                     # how often to check activity (also the counting precision)
-timezone: America/New_York           # when the daily counter resets (midnight in this zone)
+# timezone: America/New_York         # when the daily counter resets (midnight); default: TZ of the container
 status_interval_seconds: 300         # log a usage summary for every limited user this often (0 = off)
-db_path: usage.db                    # use /data/usage.db in Docker
+# db_path: usage.db                  # default in Docker: /data/usage.db
 
 # Easiest is to set limits on the web page, which edits this section for you.
 # Only users listed here are limited. Key = Tautulli user_id, username, or friendly name.
