@@ -69,12 +69,35 @@ def read_lineup(host):
         with urllib.request.urlopen(f"http://{host}/lineup.json", timeout=5) as reply:
             lineup = json.load(reply)
         return [
-            {"number": c["GuideNumber"], "name": c.get("GuideName", ""), "hd": bool(c.get("HD")), "url": c["URL"]}
+            {"number": c["GuideNumber"], "name": c.get("GuideName", ""), "hd": bool(c.get("HD")), "url": c["URL"],
+             "signal": signal(c.get("SignalQuality"), c.get("SignalStrength"))}
             for c in lineup if playable(c)
         ]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
         log.warning("Reading the channels from %s failed: %r", host, err)
         raise TvError(f"No channel list from the HDHomeRun at {host}. Check its address and that it is on.")
+
+
+def signal(quality, strength):
+    """Percentages, or None without a quality: older firmware and cable scans do not save one."""
+    try:
+        return {"quality": round(float(quality)), "strength": None if strength is None else round(float(strength))}
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def read_signal(host, number):
+    """The signal of a channel right now, or None if no tuner reports it."""
+    try:
+        with urllib.request.urlopen(f"http://{host}/status.json", timeout=3) as reply:
+            tuners = json.load(reply)
+        # With several tuners on one channel any will do, because they share the antenna.
+        found = [signal(t.get("SignalQualityPercent"), t.get("SignalStrengthPercent"))
+                 for t in tuners if t.get("VctNumber") == number]
+    except (OSError, ValueError, TypeError, AttributeError) as err:
+        log.debug("Reading the signal from %s failed: %r", host, err)
+        return None
+    return next(filter(None, found), None)
 
 
 def playable(channel):

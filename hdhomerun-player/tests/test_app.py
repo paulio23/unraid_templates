@@ -60,7 +60,28 @@ def settled(client, viewer):
 def test_channel_list_leaves_out_what_cannot_be_played(client):
     reply = client.get("/api/channels").json
     assert [c["number"] for c in reply["channels"]] == ["2.1", "4.1", "5.1", "7.1"]
-    assert reply["channels"][0] == {"number": "2.1", "name": "Interlaced", "hd": True}
+    assert reply["channels"][0] == {"number": "2.1", "name": "Interlaced", "hd": True,
+                                    "signal": {"quality": 92, "strength": 100}}
+    assert reply["channels"][2]["signal"] is None  # not saved by the scan
+
+
+@pytest.mark.parametrize("quality, strength, expected", [
+    (76.4, 88, {"quality": 76, "strength": 88}), ("76", None, {"quality": 76, "strength": None}),
+    (0, 0, {"quality": 0, "strength": 0}), (None, 88, None), ("none", 88, None),
+])
+def test_signal_readings(quality, strength, expected):
+    assert tv.signal(quality, strength) == expected
+
+
+def test_live_signal(client, monkeypatch):
+    live = lambda number: client.get(f"/api/signal/{number}").json["signal"]
+    assert live("5.1") is None
+    watch(client, ANNA, "5.1")
+    assert settled(client, ANNA)["state"] == "ready"
+    assert live("5.1") == {"quality": 76, "strength": 88}
+    assert live("4.1") is None
+    monkeypatch.setattr(server, "HOST", "127.0.0.1:1")
+    assert live("5.1") is None
 
 
 def test_names_file_can_be_edited_without_a_restart(client, caplog):

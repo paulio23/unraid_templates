@@ -53,10 +53,16 @@ def health():
 @app.get("/api/channels")
 def channels():
     chosen = names.read(NAMES_FILE)
-    listed = [{"number": c["number"], "name": chosen.get(c["number"]) or c["name"], "hd": c["hd"]}
+    listed = [{"number": c["number"], "name": chosen.get(c["number"]) or c["name"], "hd": c["hd"],
+               "signal": c["signal"]}
               for c in tv.read_lineup(HOST)]
     return jsonify(channels=listed, gpu=bool(player.encoder.device), codecs=player.encoder.codecs,
                    bitrates=sorted({*BITRATES, default_bitrate}), bitrate=default_bitrate)
+
+
+@app.get("/api/signal/<number>")
+def live_signal(number):
+    return jsonify(signal=tv.read_signal(HOST, number))
 
 
 @app.post("/api/watch")

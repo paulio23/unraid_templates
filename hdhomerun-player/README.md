@@ -53,6 +53,15 @@ The file comes filled in for West Hartford, Connecticut. **Anywhere else, replac
 
 If you installed the player before it had this file, check that the container has the **Channel names folder** setting. If not, edit the container and select **Add another Path, Port, Variable, Label or Device**: type *Path*, container path `/config`, host path `/mnt/user/appdata/hdhomerun-player`. Until then the prefilled names are used, and cannot be changed.
 
+## Signal
+
+- **Bars in the channel list** show the signal quality that the HDHomeRun saved at its last channel scan. Point at them to see the numbers. To update them, scan for channels again on the HDHomeRun and reload the page.
+- **Under the picture** is the quality and strength of the channel that is playing, updated every 2 seconds.
+
+Quality says how clean the signal is and matters more than strength. Four bars mean a quality of at least 80%, three 65%, two 50%, and one less than that. These limits are this player's own choice.
+
+If the list has no bars, the HDHomeRun has not saved readings. Update its firmware (2025-05-06 or later) and scan for channels again. Only antenna scans save them, not cable ones.
+
 ## Codec and bandwidth
 
 The menus next to the picture apply to the device you use, which remembers them. Changing one while watching tunes to the channel again, which takes a few seconds.

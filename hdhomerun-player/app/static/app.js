@@ -3,6 +3,8 @@ const video = $("video");
 const POLL_MS = 100;
 const RETRY_MS = 3000;
 const MAX_RETRIES = 3;
+const SIGNAL_MS = 2000;
+const BARS = [1, 50, 65, 80]; // the lowest signal quality for each bar, in percent
 
 // Tells this tab apart from others. crypto.randomUUID() is missing on pages without HTTPS.
 const viewer = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -38,6 +40,20 @@ function say(text) {
   $("message").hidden = !text;
 }
 
+const describe = ({ quality, strength }) =>
+  `Signal quality ${quality}%${strength === null ? "" : `, strength ${strength}%`}`;
+
+function signalBars({ quality }) {
+  const bars = document.createElement("span");
+  bars.className = "bars";
+  bars.append(...BARS.map((lowest) => {
+    const bar = document.createElement("i");
+    bar.classList.toggle("on", quality >= lowest);
+    return bar;
+  }));
+  return bars;
+}
+
 function showChannels() {
   const words = $("filter").value.trim().toLowerCase();
   const shown = channels.filter((c) => `${c.number} ${c.name}`.toLowerCase().includes(words));
@@ -52,6 +68,13 @@ function showChannels() {
       const hd = document.createElement("small");
       hd.textContent = "HD";
       button.append(hd);
+    }
+    if (c.signal) {
+      const bars = signalBars(c.signal);
+      bars.title = `${describe(c.signal)} at the last channel scan`;
+      bars.role = "img";
+      bars.ariaLabel = bars.title;
+      button.append(bars);
     }
     button.setAttribute("aria-current", c.number === current);
     button.onclick = () => choose(c.number);
@@ -153,7 +176,24 @@ async function loadChannels() {
   showChannels();
 }
 
+function showSignal(signal) {
+  $("signal").hidden = !signal;
+  $("signal").replaceChildren(...(signal ? [signalBars(signal), describe(signal)] : []));
+}
+
+async function followSignal(mine) {
+  const number = current;
+  while (mine === attempt) {
+    if (!document.hidden) {
+      const { signal } = await api(`api/signal/${number}`).catch(() => ({}));
+      if (mine === attempt) showSignal(signal);
+    }
+    await wait(SIGNAL_MS);
+  }
+}
+
 function unload() {
+  showSignal(null);
   if (hls) hls.destroy();
   hls = null;
   video.removeAttribute("src");
@@ -208,6 +248,7 @@ async function connect() {
       if (state === "ready") break;
     }
     play(mine);
+    followSignal(mine);
   } catch (err) {
     if (mine === attempt) say(err.message);
   }

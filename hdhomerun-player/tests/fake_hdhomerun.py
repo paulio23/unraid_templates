@@ -7,10 +7,13 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CHANNELS = [
-    {"GuideNumber": "2.1", "GuideName": "Interlaced", "HD": 1, "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
-    {"GuideNumber": "4.1", "GuideName": "Progressive", "HD": 1, "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
+    {"GuideNumber": "2.1", "GuideName": "Interlaced", "HD": 1, "SignalStrength": 100, "SignalQuality": 92,
+     "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
+    {"GuideNumber": "4.1", "GuideName": "Progressive", "HD": 1, "SignalStrength": 81, "SignalQuality": 67,
+     "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
     {"GuideNumber": "5.1", "GuideName": "Another", "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
-    {"GuideNumber": "7.1", "GuideName": "Weak", "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
+    {"GuideNumber": "7.1", "GuideName": "Weak", "SignalStrength": 45, "SignalQuality": 31,
+     "VideoCodec": "MPEG2", "AudioCodec": "AC3"},
     {"GuideNumber": "104.1", "GuideName": "Protected", "DRM": 1, "VideoCodec": "HEVC", "AudioCodec": "AC4"},
     {"GuideNumber": "105.1", "GuideName": "NextGen", "VideoCodec": "HEVC", "AudioCodec": "AC4"},
 ]
@@ -33,11 +36,19 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path == "/status.json":
+            tuned = [{"Resource": f"tuner{i}", "VctNumber": n, "SignalStrengthPercent": 88,
+                      "SignalQualityPercent": 76.4, "SymbolQualityPercent": 100} for i, n in enumerate(self.server.tuned)]
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps([*tuned, {"Resource": "tuner9"}]).encode())
+            return
         number = self.path.removeprefix("/auto/v")
         if number not in SOURCES:
             return self.fail("807 No Video Data")
         if not self.server.tuners.acquire(blocking=False):
             return self.fail("805 All Tuners In Use")
+        self.server.tuned.append(number)
         flags = ["-flags", "+ildct+ilme"] if number == "2.1" else []
         with tempfile.TemporaryFile() as errors:
             source = subprocess.Popen(
@@ -54,6 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 source.kill()
                 source.wait()
+                self.server.tuned.remove(number)
                 self.server.tuners.release()
 
     def fail(self, code):
@@ -66,6 +78,7 @@ def start(port=0):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.tuners = threading.Semaphore(2)
+    server.tuned = []  # channel numbers
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
