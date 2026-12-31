@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Per-user daily screen time limits for Plex, enforced through Tautulli.
 
-Only users listed in the config are touched; everyone else streams freely.
+Only users with a limit that is switched on are ever stopped; everyone else
+streams freely, and their watch time is only counted for the web page (web.py).
 Watch time is accumulated in a small local SQLite ledger (wall-clock time the
 user is actually playing, counted once even with several streams), and is
 reconciled against Tautulli's history so a restart or downtime can't erase it.
@@ -13,6 +14,7 @@ import logging
 import os
 import sqlite3
 import sys
+import threading
 import time
 from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
@@ -24,6 +26,12 @@ log = logging.getLogger("plex-limits")
 
 DEFAULT_MESSAGE = "Screen time is up for today. Come back tomorrow!"
 CURFEW_MESSAGE = "Plex is closed right now. Come back during your allowed hours."
+HISTORY_SYNC_SECONDS = 300  # how often every user's time is reconciled with the history
+NEW_CONFIG = """\
+# Limits set on the web page are saved here. All options are explained in
+# https://github.com/paulio23/unraid_templates/blob/main/plex-limits/config/config.example.yml
+users: {}
+"""
 COUNTED_STATES = {"playing", "buffering"}  # paused time does not count
 
 
@@ -81,18 +89,53 @@ class Ledger:
         ).fetchall()
 
 
+def create_config(path):
+    """Start with a file without limits if there is none yet."""
+    if os.path.exists(path):
+        return
+    with open(path, "w") as f:
+        f.write(NEW_CONFIG)
+    if os.geteuid() == 0:  # same owner as the folder, so it can be edited over the network share
+        folder = os.stat(os.path.dirname(os.path.abspath(path)))
+        os.chown(path, folder.st_uid, folder.st_gid)
+    log.warning("%s did not exist, created it without any limits", path)
+
+
 def load_config(path):
+    """Read config.yml. TAUTULLI_URL and TAUTULLI_APIKEY from the environment win over the file."""
     with open(path) as f:
         cfg = yaml.safe_load(f) or {}
+    tautulli = cfg.get("tautulli") or {}
+    url = (os.environ.get("TAUTULLI_URL") or "").strip() or tautulli.get("url") or ""
+    if url and "://" not in url:
+        url = "http://" + url
+    apikey = (os.environ.get("TAUTULLI_APIKEY") or "").strip() or tautulli.get("apikey") or ""
+    cfg["tautulli"] = {"url": url, "apikey": apikey}
+    cfg["db_path"] = cfg.get("db_path") or os.environ.get("DB_PATH") or "usage.db"
     cfg["_users"] = {str(k).lower(): (v or {}) for k, v in (cfg.get("users") or {}).items()}
     return cfg
 
 
-def find_rule(cfg, session):
-    for key in (session.get("user_id"), session.get("username"), session.get("friendly_name")):
-        if key is not None and str(key).lower() in cfg["_users"]:
-            return cfg["_users"][str(key).lower()]
+def timezone(cfg):
+    return ZoneInfo(cfg.get("timezone") or os.environ.get("TZ") or "UTC")
+
+
+def rule_key(users, user):
+    """The key under which a Tautulli user or session is configured, or None."""
+    for key in (user.get("user_id"), user.get("username"), user.get("friendly_name")):
+        if key is not None and str(key).lower() in users:
+            return str(key).lower()
     return None
+
+
+def is_on(rule):
+    return rule is not None and rule.get("enabled") is not False
+
+
+def find_rule(cfg, session):
+    """The limits to enforce for a session, or None if it has none or they are switched off."""
+    rule = cfg["_users"].get(rule_key(cfg["_users"], session))
+    return rule if is_on(rule) else None
 
 
 def limit_minutes(rule, now):
@@ -112,18 +155,24 @@ def in_allowed_hours(rule, now):
     return start <= t < end if start < end else (t >= start or t < end)
 
 
-def history_seconds(tautulli, uid, day_start):
+def history_seconds(tautulli, day_start, uid=None):
+    """Seconds each user (or only `uid`) watched since day_start, by user_id."""
+    params = {} if uid is None else {"user_id": uid}
     data = tautulli.call(
         "get_history",
-        user_id=uid,
         start_date=day_start.strftime("%Y-%m-%d"),
         grouping=0,
         include_activity=0,
         length=1000,
+        **params,
     )
-    rows = (data or {}).get("data", [])
     cutoff = day_start.timestamp()
-    return sum((r.get("duration") or 0) for r in rows if (r.get("started") or 0) >= cutoff)
+    totals = {}
+    for row in (data or {}).get("data", []):
+        if (row.get("started") or 0) >= cutoff:
+            user = str(row.get("user_id", uid))
+            totals[user] = totals.get(user, 0) + (row.get("duration") or 0)
+    return totals
 
 
 class Limiter:
@@ -132,18 +181,24 @@ class Limiter:
         self.ledger = ledger
         self.dry_run = dry_run
         self.names = {}          # user_id -> display name, learned from sessions
+        self.uids = {}           # config key -> user_id, learned from sessions
         self.active = set()      # user_ids with a session on the last poll
         self.last_status = None  # monotonic time of the last summary line
+        self.last_sync = None    # monotonic time of the last reconcile of all users
+        # Read by the web page. Replaced as a whole, never changed in place.
+        self.watching = {}       # user_id -> [{"title", "state"}]
+        self.last_poll = None    # time.time() of the last successful poll
+        self.failing = False     # whether the latest poll failed
 
     def status(self, cfg, now, active_states):
         """Log one line per configured user: time used today vs. their limit."""
         day = now.strftime("%Y-%m-%d")
         used = {str(uid): secs for uid, secs in self.ledger.today(day)}
         for key, rule in cfg["_users"].items():
+            if not is_on(rule):
+                continue
             # Resolve a config key (id, username or friendly name) to a user_id.
-            uid = key if key in used or key.isdigit() else next(
-                (u for u, n in self.names.items() if n.lower() == key), key
-            )
+            uid = self.uids.get(key, key)
             name = self.names.get(uid, key)
             mins = used.get(uid, 0.0) / 60
             cap = limit_minutes(rule, now)
@@ -161,30 +216,53 @@ class Limiter:
             log.info("STATUS %s: %s [%s]%s", name, usage, state,
                      (" " + ", ".join(extras)) if extras else "")
 
+    def sync_history(self, day, day_start):
+        """Reconcile everyone's time, so the web page is right after downtime too."""
+        nowm = time.monotonic()
+        if self.last_sync is not None and nowm - self.last_sync < HISTORY_SYNC_SECONDS:
+            return
+        try:
+            for uid, secs in history_seconds(self.tautulli, day_start).items():
+                self.ledger.raise_to(day, uid, secs)
+            self.last_sync = nowm
+        except Exception as e:
+            log.warning("history reconcile failed: %s", e)
+
     def tick(self, cfg, now, dt):
         sessions = self.tautulli.call("get_activity").get("sessions", [])
         day = now.strftime("%Y-%m-%d")
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-        by_user = {}
+        self.sync_history(day, day_start)
+
+        by_user = {}  # only users with limits
+        watching = {}
         for s in sessions:
+            watching.setdefault(str(s["user_id"]), []).append(
+                {"title": s.get("full_title") or "?", "state": s.get("state")}
+            )
             rule = find_rule(cfg, s)
             if rule is not None:
                 entry = by_user.setdefault(str(s["user_id"]), {"rule": rule, "sessions": []})
                 entry["sessions"].append(s)
 
+        for uid, streams in watching.items():
+            if any(s["state"] in COUNTED_STATES for s in streams):
+                self.ledger.add(day, uid, dt)
+        self.watching = watching
+
         for uid, entry in by_user.items():
             rule, user_sessions = entry["rule"], entry["sessions"]
             name = user_sessions[0].get("friendly_name") or user_sessions[0].get("username")
             self.names[uid] = name
+            self.uids[rule_key(cfg["_users"], user_sessions[0])] = uid
             if uid not in self.active:
                 titles = ", ".join(s.get("full_title") or "?" for s in user_sessions)
                 log.info("%s started watching: %s", name, titles)
 
-            if any(s.get("state") in COUNTED_STATES for s in user_sessions):
-                self.ledger.add(day, uid, dt)
             try:
-                self.ledger.raise_to(day, uid, history_seconds(self.tautulli, uid, day_start))
+                history = history_seconds(self.tautulli, day_start, uid)
+                self.ledger.raise_to(day, uid, history.get(uid, 0))
             except Exception as e:  # reconcile is best-effort
                 log.warning("history reconcile failed for %s: %s", name, e)
             used = self.ledger.get(day, uid)
@@ -224,11 +302,17 @@ class Limiter:
 
 
 def run(args):
-    cfg = load_config(args.config)
+    create_config(args.config)
     mtime = os.path.getmtime(args.config)
+    cfg = load_config(args.config)
+    if not all(cfg["tautulli"].values()):
+        sys.exit("Not starting: set TAUTULLI_URL and TAUTULLI_APIKEY in the container settings.")
     tautulli = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["apikey"])
-    ledger = Ledger(cfg.get("db_path", "usage.db"))
-    limiter = Limiter(tautulli, ledger, dry_run=args.dry_run)
+    db_path = cfg["db_path"]
+    limiter = Limiter(tautulli, Ledger(db_path), dry_run=args.dry_run)
+    wake = threading.Event()  # set by the web page, so a change applies at once
+    import web  # here, because the command line options work without it
+    web.start(args.config, db_path, limiter, wake)
     last = time.monotonic()
     users_logged = False
     while True:
@@ -239,20 +323,23 @@ def run(args):
             except Exception as e:
                 log.warning("could not list Tautulli users yet: %s", e)
         poll = cfg.get("poll_seconds", 15)
-        tz = ZoneInfo(cfg.get("timezone") or os.environ.get("TZ") or "UTC")
         elapsed = time.monotonic() - last
         last = time.monotonic()
         try:
-            limiter.tick(cfg, datetime.now(tz), min(elapsed, poll * 3))
+            limiter.tick(cfg, datetime.now(timezone(cfg)), min(elapsed, poll * 3))
+            limiter.last_poll, limiter.failing = time.time(), False
         except Exception as e:
+            limiter.failing = True
             log.warning("poll failed: %s", e)
-        time.sleep(poll)
-        if os.path.getmtime(args.config) != mtime:  # hot-reload edits
-            try:
-                cfg, mtime = load_config(args.config), os.path.getmtime(args.config)
+        wake.wait(poll)
+        wake.clear()
+        try:
+            changed = os.path.getmtime(args.config)
+            if changed != mtime:  # hot-reload edits
+                cfg, mtime = load_config(args.config), changed
                 log.info("config reloaded")
-            except Exception as e:
-                log.error("config reload failed, keeping old config: %s", e)
+        except Exception as e:
+            log.error("config reload failed, keeping old config: %s", e)
 
 
 def user_table(users, cfg=None):
@@ -269,7 +356,8 @@ def user_table(users, cfg=None):
             for key in (col(u, "user_id"), col(u, "username"), col(u, "friendly_name")):
                 if key and key.lower() in cfg["_users"]:
                     matched.add(key.lower())
-                    mark = "<- limited"
+            if find_rule(cfg, u) is not None:
+                mark = "<- limited"
         lines.append(
             f"{col(u, 'user_id'):<12}{col(u, 'username'):<24}{col(u, 'is_home_user'):<6}"
             f"{col(u, 'is_restricted'):<11}{col(u, 'is_admin'):<6}{mark}"
@@ -298,9 +386,8 @@ def list_users(args):
 
 def show_usage(args):
     cfg = load_config(args.config)
-    tz = ZoneInfo(cfg.get("timezone") or os.environ.get("TZ") or "UTC")
-    day = datetime.now(tz).strftime("%Y-%m-%d")
-    for uid, secs in Ledger(cfg.get("db_path", "usage.db")).today(day):
+    day = datetime.now(timezone(cfg)).strftime("%Y-%m-%d")
+    for uid, secs in Ledger(cfg["db_path"]).today(day):
         print(f"{uid}: {secs / 60:.1f} min today")
 
 

@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f7, #15181d);
+  --panel: light-dark(#ffffff, #1d2127);
+  --line: light-dark(#dadde3, #323842);
+  --text: light-dark(#1c2128, #e6e9ee);
+  --muted: light-dark(#5d6674, #98a2b1);
+  --accent: light-dark(#0b6e63, #4cc3b1);
+  --on-accent: light-dark(#ffffff, #08211d);
+  --danger: light-dark(#b3261e, #ff8f85);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=number], input[type=password] { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+input:invalid { border-color: var(--danger); }
+h1 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
+
+header { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header button { padding: 4px 10px; font-size: 13px; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px; }
+main > p { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+main > .notice { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+main > .notice.bad { border-color: var(--danger); color: var(--danger); }
+
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
+th { padding: 10px 14px; font-size: 13px; font-weight: 600; text-align: left; color: var(--muted); }
+td { padding: 12px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+td small { display: block; color: var(--muted); }
+td.empty { padding: 40px; text-align: center; color: var(--muted); }
+td.user { overflow-wrap: anywhere; }
+td.usage { width: 250px; font-variant-numeric: tabular-nums; }
+td.on { width: 80px; }
+td.daily, td.weekend { width: 160px; }
+.up .usage span { color: var(--danger); font-weight: 600; }
+.result:not(:empty) { margin-top: 4px; }
+.result.bad { color: var(--danger); }
+
+progress { display: block; width: 100%; height: 6px; margin-top: 7px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+.up progress::-webkit-progress-value { background: var(--danger); }
+.up progress::-moz-progress-bar { background: var(--danger); }
+
+[role=switch] { appearance: none; position: relative; width: 44px; height: 24px; margin: 6px 0 0; border-radius: 12px; background: var(--muted); cursor: pointer; }
+[role=switch]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); transition: translate .15s; }
+[role=switch]:checked { background: var(--accent); }
+[role=switch]:checked::before { translate: 20px; }
+@media (prefers-reduced-motion: reduce) { [role=switch]::before { transition: none; } }
+
+body.login { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
+.login form { display: grid; gap: 14px; width: 100%; max-width: 340px; padding: 26px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.login label { display: grid; gap: 4px; font-size: 14px; }
+.login p { margin: 0; color: var(--danger); }
+
+/* Too narrow for the table: show each user as a card. */
+@media (max-width: 760px) {
+  header { padding: 12px 16px; }
+  main { padding: 16px; }
+  thead { display: none; }
+  table, tbody { display: block; }
+  tr { display: grid; grid-template-columns: auto 1fr 1fr; gap: 12px 16px; padding: 14px; }
+  tr + tr { border-top: 1px solid var(--line); }
+  td, td.usage, td.on, td.daily, td.weekend { width: auto; padding: 0; border: 0; }
+  td.user, td.usage, td.empty { grid-column: 1 / -1; }
+  td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 13px; color: var(--muted); }
+  input[type=number] { font-size: 16px; } /* smaller text makes iPhones zoom in */
+}

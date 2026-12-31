@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Plex Limits</title>
+<link rel="icon" href="static/icon.png">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body class="login">
+<form method="post" action="login">
+  <h1><img src="static/icon.png" alt="" width="28" height="28">Plex Limits</h1>
+  <p id="failed" hidden role="alert">Wrong password.</p>
+  <label for="password">Password
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+  </label>
+  <button class="primary">Sign in</button>
+</form>
+</body>
+</html>
