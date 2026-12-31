@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Container version="2">
   <Name>plex-limits</Name>
-  <Overview>Screen Time for Plex (via Tautulli) — per-user viewing limits with a configurable schedule.</Overview>
+  <Overview>Screen Time for Plex (via Tautulli) — per-user daily viewing limits. The web page shows what everyone watched today and lets you switch limits on or off and set the minutes.</Overview>
   <Category>Tools:</Category>
   <GitHub>https://github.com/paulio23/unraid_templates/tree/main/plex-limits</GitHub>
   <Registry>https://registry.hub.docker.com/</Registry>
@@ -9,10 +9,12 @@
   <BindTime>false</BindTime>
   <Privileged>false</Privileged>
   <Network>bridge</Network>
+  <Config Name="Web Port" Target="8080" Default="8680" Mode="tcp" Description="Port of the web page (HTTP). Change it if another container already uses 8680." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Web Password" Target="WEB_PASSWORD" Default="" Mode="" Description="Password for the web page. If empty, anyone on your network can change the limits. Use one that you use nowhere else, because Unraid stores it unencrypted." Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="Container timezone" Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="Appdata Config" Target="/config" Default="/mnt/user/appdata/plex-limits/config" Mode="rw" Description="config.yml lives here; edits hot-reload" Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata Config" Target="/config" Default="/mnt/user/appdata/plex-limits/config" Mode="rw" Description="config.yml lives here (Tautulli address and API key); edits hot-reload" Type="Path" Display="always" Required="true" Mask="false"/>
   <Config Name="Usage Database" Target="/data" Default="/mnt/user/appdata/plex-limits/data" Mode="rw" Description="SQLite usage database (db_path: /data/usage.db)" Type="Path" Display="always" Required="true" Mask="false"/>
   <PostArgs></PostArgs>
-  <WebUI></WebUI>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/paulio23/unraid_templates/main/hourglass.png</Icon>
 </Container>

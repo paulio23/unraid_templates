@@ -4,6 +4,9 @@ services:
     restart: unless-stopped
     environment:
       - TZ=America/New_York
+      - WEB_PASSWORD=   # password of the web page; empty = no sign-in
+    ports:
+      - "8680:8080"
     volumes:
       - ./config:/config   # put config.yml here (mount the folder so edits hot-reload)
       - ./data:/data       # usage ledger; set db_path: /data/usage.db

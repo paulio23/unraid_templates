@@ -7,10 +7,12 @@ timezone: America/New_York           # when the daily counter resets (midnight i
 status_interval_seconds: 300         # log a usage summary for every limited user this often (0 = off)
 db_path: usage.db                    # use /data/usage.db in Docker
 
+# Easiest is to set limits on the web page, which edits this section for you.
 # Only users listed here are limited. Key = Tautulli user_id, username, or friendly name.
 # Run `python screentime.py --list-users` to see them.
 users:
   kid1:
+    enabled: true                    # false switches all limits of this user off
     daily_minutes: 90                # weekdays (and weekends unless weekend_minutes is set)
     weekend_minutes: 150             # Sat/Sun, optional
     allowed_hours: "06:00-22:00"     # optional curfew window
