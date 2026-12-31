@@ -10,7 +10,7 @@ Set WEB_PASSWORD in the container settings, or anyone on your network can change
 
 The page edits config.yml and keeps your comments. allowed_hours and the messages can only be changed in the file itself.
 
-Already running an older version? Unraid does not add new settings to an existing container. Edit the container and add a Port (container port 8080, host port 8680) and three Variables (keys TAUTULLI_URL, TAUTULLI_APIKEY and WEB_PASSWORD), and in the advanced view set WebUI to http://[IP]:[PORT:8080]/
+Already running an older version? Unraid does not add new settings to an existing container. Edit the container and add a Port (container port 8680, host port 8680) and three Variables (keys TAUTULLI_URL, TAUTULLI_APIKEY and WEB_PASSWORD), and in the advanced view set WebUI to http://[IP]:[PORT:8680]/
 
 How it works (only used on Unraid that has Tautulli and Plex with Plex Pass)
 

@@ -9,7 +9,7 @@
   <BindTime>false</BindTime>
   <Privileged>false</Privileged>
   <Network>bridge</Network>
-  <Config Name="Web Port" Target="8080" Default="8680" Mode="tcp" Description="Port of the web page (HTTP). Change it if another container already uses 8680." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Web Port" Target="8680" Default="8680" Mode="tcp" Description="Port of the web page (HTTP). Change it if another container already uses 8680." Type="Port" Display="always" Required="true" Mask="false"/>
   <Config Name="Tautulli URL" Target="TAUTULLI_URL" Default="" Mode="" Description="Address of Tautulli, for example http://192.168.1.10:8181 (include the HTTP root if you set one)" Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Tautulli API Key" Target="TAUTULLI_APIKEY" Default="" Mode="" Description="In Tautulli: Settings, Web Interface, API key" Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Web Password" Target="WEB_PASSWORD" Default="" Mode="" Description="Password for the web page. If empty, anyone on your network can change the limits. Use one that you use nowhere else, because Unraid stores it unencrypted." Type="Variable" Display="always" Required="false" Mask="true"/>
@@ -17,6 +17,6 @@
   <Config Name="Appdata Config" Target="/config" Default="/mnt/user/appdata/plex-limits/config" Mode="rw" Description="The limits are saved here in config.yml, which is created if missing. Edits hot-reload." Type="Path" Display="always" Required="true" Mask="false"/>
   <Config Name="Usage Database" Target="/data" Default="/mnt/user/appdata/plex-limits/data" Mode="rw" Description="SQLite usage database" Type="Path" Display="always" Required="true" Mask="false"/>
   <PostArgs></PostArgs>
-  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <WebUI>http://[IP]:[PORT:8680]/</WebUI>
   <Icon>https://raw.githubusercontent.com/paulio23/unraid_templates/main/hourglass.png</Icon>
 </Container>

@@ -14,5 +14,5 @@ RUN pytest -q -p no:cacheprovider tests
 FROM runtime
 RUN mkdir -p /config /data
 ENV DB_PATH=/data/usage.db
-EXPOSE 8080
+EXPOSE 8680
 CMD ["python", "-u", "screentime.py", "--config", "/config/config.yml"]

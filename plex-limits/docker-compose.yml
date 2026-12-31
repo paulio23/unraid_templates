@@ -8,7 +8,7 @@ services:
       - TAUTULLI_APIKEY=YOUR_TAUTULLI_API_KEY
       - WEB_PASSWORD=   # password of the web page; empty = no sign-in
     ports:
-      - "8680:8080"
+      - "8680:8680"
     volumes:
       - ./config:/config   # config.yml, created if missing (mount the folder so edits hot-reload)
       - ./data:/data       # usage ledger

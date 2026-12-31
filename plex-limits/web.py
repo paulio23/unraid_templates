@@ -290,7 +290,7 @@ def start(config_path, db_path, limiter, wake):
     """Serve the page in the background. If that fails, limits are still enforced."""
     from waitress import serve
 
-    port = int(os.environ.get("PORT") or 8080)
+    port = int(os.environ.get("PORT") or 8680)
     password = os.environ.get("WEB_PASSWORD", "")
     app = create_app(config_path, db_path, limiter, wake, password)
 
