@@ -16,7 +16,8 @@ import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, time as dtime
+from datetime import datetime
+from datetime import time as dtime
 from zoneinfo import ZoneInfo
 
 import requests
@@ -225,7 +226,7 @@ class Limiter:
             for uid, secs in history_seconds(self.tautulli, day_start).items():
                 self.ledger.raise_to(day, uid, secs)
             self.last_sync = nowm
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log.warning("history reconcile failed: %s", e)
 
     def tick(self, cfg, now, dt):
@@ -263,7 +264,7 @@ class Limiter:
             try:
                 history = history_seconds(self.tautulli, day_start, uid)
                 self.ledger.raise_to(day, uid, history.get(uid, 0))
-            except Exception as e:  # reconcile is best-effort
+            except Exception as e:  # noqa: BLE001 - reconcile is best-effort
                 log.warning("history reconcile failed for %s: %s", name, e)
             used = self.ledger.get(day, uid)
 
@@ -320,7 +321,7 @@ def run(args):
             try:
                 log_users(tautulli, cfg)
                 users_logged = True
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 log.warning("could not list Tautulli users yet: %s", e)
         poll = cfg.get("poll_seconds", 15)
         elapsed = time.monotonic() - last
@@ -328,7 +329,7 @@ def run(args):
         try:
             limiter.tick(cfg, datetime.now(timezone(cfg)), min(elapsed, poll * 3))
             limiter.last_poll, limiter.failing = time.time(), False
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             limiter.failing = True
             log.warning("poll failed: %s", e)
         wake.wait(poll)
@@ -338,7 +339,7 @@ def run(args):
             if changed != mtime:  # hot-reload edits
                 cfg, mtime = load_config(args.config), changed
                 log.info("config reloaded")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log.error("config reload failed, keeping old config: %s", e)
 
 

@@ -381,7 +381,8 @@ def test_convert_keeps_rotation(client, media, tmp_path, degrees):
     run("ffmpeg", "-y", "-display_rotation", degrees, "-i", tmp_path / "flat.mp4", "-c", "copy", media / "a.mp4")
 
     def rotation(path):
-        done = subprocess.run(["ffprobe", "-v", "error", "-show_streams", str(path)], capture_output=True, text=True)
+        done = subprocess.run(["ffprobe", "-v", "error", "-show_streams", str(path)],
+                              capture_output=True, text=True, check=False)
         return next(int(line.split("=")[1]) % 360 for line in done.stdout.splitlines() if line.startswith("rotation="))
 
     assert "rotated" in convert(client, "a.mp4", delete_original=True)["warnings"][0]

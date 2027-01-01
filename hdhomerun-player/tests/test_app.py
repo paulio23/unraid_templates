@@ -21,7 +21,7 @@ ANNA, BEN, CARA = "a" * 32, "b" * 32, "c" * 32
 @pytest.fixture
 def device(monkeypatch):
     fake = fake_hdhomerun.start()
-    monkeypatch.setattr(server, "HOST", "%s:%d" % fake.server_address)
+    monkeypatch.setattr(server, "HOST", "{}:{}".format(*fake.server_address))
     yield fake
     fake.shutdown()
 
@@ -249,9 +249,10 @@ def test_each_viewer_decides_when_to_start(client):
 
 
 def test_page_offers_what_the_server_accepts():
-    page = open(os.path.join(os.path.dirname(tv.__file__), "static", "index.html")).read()
+    with open(os.path.join(os.path.dirname(tv.__file__), "static", "index.html")) as f:
+        page = f.read()
     for name, choices in tv.CHOICES.items():
-        menu = re.search(rf'<select name="{name}">(.*?)</select>', page, re.S)[1]
+        menu = re.search(rf'<select name="{name}">(.*?)</select>', page, re.DOTALL)[1]
         assert set(re.findall(r'value="(.*?)"', menu)) == {str(c) for c in choices}
         assert re.search(r'value="(.*?)" selected', menu)[1] == str(tv.Settings._field_defaults[name])
 

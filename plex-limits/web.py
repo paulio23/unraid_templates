@@ -17,9 +17,15 @@ import yaml
 from flask import Flask, jsonify, redirect, request
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
-
 from screentime import (
-    Ledger, Tautulli, in_allowed_hours, is_on, limit_minutes, load_config, rule_key, timezone,
+    Ledger,
+    Tautulli,
+    in_allowed_hours,
+    is_on,
+    limit_minutes,
+    load_config,
+    rule_key,
+    timezone,
 )
 
 COOKIE = "plex_limits_session"
@@ -125,7 +131,7 @@ def create_app(config_path, db_path, limiter, wake, password=""):
         try:
             tautulli = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["apikey"])
             users = [u for u in tautulli.call("get_users") if u.get("user_id") is not None]
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             log.warning("could not list Tautulli users: %s", err)
             return cache["users"], False
         cache.update(users=users, time=time.monotonic())
@@ -297,7 +303,7 @@ def start(config_path, db_path, limiter, wake):
     def work():
         try:
             serve(app, host="0.0.0.0", port=port, threads=8, ident=None)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             log.error("web page stopped, limits are still enforced: %s", err)
 
     if not password:

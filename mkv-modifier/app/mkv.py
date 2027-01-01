@@ -56,7 +56,7 @@ def version(path):
 
 def _run(args):
     try:
-        return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=600)
+        return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=600, check=False)
     except subprocess.TimeoutExpired:
         raise MkvError(f"{args[0]} did not finish within 10 minutes.") from None
 

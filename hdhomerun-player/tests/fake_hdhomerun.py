@@ -27,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/lineup.json":
-            base = "http://%s:%d/auto/v" % self.server.server_address
+            base = "http://{}:{}/auto/v".format(*self.server.server_address)
             body = json.dumps([{**c, "URL": base + c["GuideNumber"]} for c in CHANNELS]).encode()
             self.send_response(200)
             self.end_headers()
@@ -71,5 +71,5 @@ def start(port=0):
 
 
 if __name__ == "__main__":
-    print("http://%s:%d" % start(int(sys.argv[1])).server_address)
+    print("http://{}:{}".format(*start(int(sys.argv[1])).server_address))
     threading.Event().wait()

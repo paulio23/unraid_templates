@@ -107,8 +107,8 @@ class Encoder:
                        "h265": ["-c:v", "hevc_vaapi", "-profile:v", "main"]}[settings.codec]
             effort = {"fast": ["-compression_level", "7"], "balanced": [], "best": ["-compression_level", "1"]}
             sei = {"h264": "identifier+timing+recovery_point", "h265": "0"}[settings.codec]  # leaves out captions
-            return ["-vf", "format=nv12,hwupload=extra_hw_frames=16,"
-                           f"deinterlace_vaapi=rate={'field' if smooth else 'frame'}:auto=1,{fps}{scale}",
+            return ["-vf", ("format=nv12,hwupload=extra_hw_frames=16,"
+                            f"deinterlace_vaapi=rate={'field' if smooth else 'frame'}:auto=1,{fps}{scale}"),
                     *quality, *effort[settings.effort], "-rc_mode", "VBR", "-bf", "0", "-sei", sei, *rate]
         scale = f",scale=w=-2:h='min({height},ih)'" if height else ""
         preset = {"fast": "ultrafast", "balanced": "veryfast", "best": "faster"}[settings.effort]
@@ -139,7 +139,7 @@ def works(encoder, codec, bitrate):
                "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30000/1001,setfield=tff",
                "-t", "0.5", *encoder.video(settings), "-f", "null", "-"]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20, check=False)
     except subprocess.TimeoutExpired:
         log.warning("%s did not respond", encoder.device)
         return False

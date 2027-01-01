@@ -8,10 +8,9 @@ import sys
 import threading
 import time
 
-from flask import Flask, abort, jsonify, request, send_from_directory
-
 import names
 import tv
+from flask import Flask, abort, jsonify, request, send_from_directory
 
 HOST = re.sub(r"^https?://|/+$", "", os.environ.get("HDHOMERUN_HOST", "").strip())
 PORT = int(os.environ.get("PORT", "8080"))

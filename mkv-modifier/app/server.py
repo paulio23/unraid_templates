@@ -11,9 +11,8 @@ import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
-from flask import Flask, jsonify, redirect, request
-
 import mkv
+from flask import Flask, jsonify, redirect, request
 
 MEDIA = os.path.realpath(os.environ.get("MEDIA_DIR", "/media"))
 PORT = int(os.environ.get("PORT", "8080"))
