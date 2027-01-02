@@ -79,4 +79,6 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:latest"
+          # docker push borrows the upstream layers and ghcr.io then refuses the image, so upload every layer.
+          docker save -o image.tar "$IMAGE:latest"
+          skopeo copy docker-archive:image.tar "docker://$IMAGE:latest"
