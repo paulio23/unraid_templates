@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>handbrake-web-worker</Name>
+  <Repository>ghcr.io/thenickoftime/handbrake-web-worker:latest</Repository>
+  <Registry>https://github.com/TheNickOfTime/handbrake-web/pkgs/container/handbrake-web-worker</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/paulio23/unraid_templates/issues</Support>
+  <Project>https://github.com/TheNickOfTime/handbrake-web</Project>
+  <Overview>Encoder for handbrake-web-server, using Intel Quick Sync and NVIDIA NVENC. Needs the Nvidia Driver plugin. Has no web page of its own.</Overview>
+  <Category>MediaApp:Video Tools:</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/paulio23/unraid_templates/main/paulio23-handbrake-web-worker.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/TheNickOfTime/handbrake-web/main/client/public/handbrake-icon.png</Icon>
+  <ExtraParams>--user 99:100 --runtime=nvidia --device=/dev/dri --group-add=18</ExtraParams>
+  <PostArgs/>
+  <Config Name="Server IP" Target="SERVER_URL" Default="" Mode="" Description="IP address of your Unraid server, for example 192.168.1.10 (not localhost)" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Server Port" Target="SERVER_PORT" Default="9999" Mode="" Description="Must match the server's Web Port" Type="Variable" Display="always" Required="true" Mask="false">9999</Config>
+  <Config Name="Worker Name" Target="WORKER_ID" Default="unraid-worker" Mode="" Description="Any unique name" Type="Variable" Display="always" Required="true" Mask="false">unraid-worker</Config>
+  <Config Name="Media" Target="/video" Default="" Mode="rw" Description="The SAME folder as in the server" Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="NVIDIA GPU" Target="NVIDIA_VISIBLE_DEVICES" Default="all" Mode="" Description="'all', or the GPU UUID shown in the Nvidia Driver plugin" Type="Variable" Display="always" Required="true" Mask="false">all</Config>
+  <Config Name="NVIDIA Capabilities" Target="NVIDIA_DRIVER_CAPABILITIES" Default="compute,video,utility" Mode="" Description="Needed for NVENC" Type="Variable" Display="advanced" Required="true" Mask="false">compute,video,utility</Config>
+  <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="Container timezone" Type="Variable" Display="always" Required="false" Mask="false">America/New_York</Config>
+</Container>
