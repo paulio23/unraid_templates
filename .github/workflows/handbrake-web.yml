@@ -1,0 +1,81 @@
+name: HandBrake Web image
+
+on:
+  push:
+    branches: [main]
+    paths: ["handbrake-web/**", ".github/workflows/handbrake-web.yml"]
+  pull_request:
+    paths: ["handbrake-web/**", ".github/workflows/handbrake-web.yml"]
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  actions: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/paulio23/handbrake-web
+      UPSTREAM: ghcr.io/thenickoftime/handbrake-web
+    steps:
+      # GitHub turns off schedules in a quiet repository after 60 days.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/handbrake-web.yml/enable"
+      - uses: actions/checkout@v4
+      - name: See if anything changed
+        id: check
+        run: |
+          for part in server worker; do
+            docker pull -q "$UPSTREAM-$part:latest"
+          done
+          server=$(docker inspect --format '{{index .RepoDigests 0}}' "$UPSTREAM-server:latest")
+          worker=$(docker inspect --format '{{index .RepoDigests 0}}' "$UPSTREAM-worker:latest")
+          key=$( (echo "$server $worker"; git rev-parse HEAD:handbrake-web) | sha256sum | cut -d' ' -f1)
+          published=""
+          if docker pull -q "$IMAGE:latest"; then
+            published=$(docker inspect --format '{{index .Config.Labels "build.key"}}' "$IMAGE:latest")
+          fi
+          changed=true
+          if [ "$key" = "$published" ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then changed=false; fi
+          {
+            echo "server=$server"
+            echo "worker=$worker"
+            echo "key=$key"
+            echo "changed=$changed"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          docker build \
+            --build-arg SERVER_IMAGE="${{ steps.check.outputs.server }}" \
+            --build-arg WORKER_IMAGE="${{ steps.check.outputs.worker }}" \
+            --label build.key="${{ steps.check.outputs.key }}" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:latest" handbrake-web
+      - name: Check that the web page and worker start
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          docker run -d --name app -p 9999:9999 "$IMAGE:latest"
+          curl --fail --retry 20 --retry-delay 1 --retry-all-errors http://localhost:9999/ > /dev/null
+          for i in $(seq 30); do
+            if docker logs app 2>&1 | grep -q "Connected to the server"; then ok=1; break; fi
+            sleep 1
+          done
+          sleep 5
+          docker logs app
+          [ "${ok:-}" = 1 ]
+          [ "$(docker inspect --format '{{.State.Running}}' app)" = true ]
+      - name: Publish
+        if: steps.check.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:latest"
