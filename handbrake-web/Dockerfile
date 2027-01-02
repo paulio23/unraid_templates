@@ -9,6 +9,7 @@ FROM ${WORKER_IMAGE}
 COPY --from=server /handbrake-web/server /handbrake-web/server
 COPY --from=server /handbrake-web/client /handbrake-web/client
 COPY launcher.js /launcher.js
+COPY --from=server /video /video
 
 ENV PUID=99 PGID=100 WORKER_ID=unraid
 EXPOSE 9999
